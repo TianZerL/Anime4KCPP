@@ -17,8 +17,16 @@ if(NOT TARGET dep::stb)
             GIT_REPOSITORY https://github.com/nothings/stb.git
             GIT_TAG master
         )
-        FetchContent_MakeAvailable(stb)
-        target_include_directories(dep_stb INTERFACE $<BUILD_INTERFACE:${stb_SOURCE_DIR}>)
+        FetchContent_Declare(
+            stb_image_resize
+            GIT_REPOSITORY https://github.com/nothings/stb_image_resize.git
+            GIT_TAG main
+        )
+        FetchContent_MakeAvailable(stb stb_image_resize)
+        target_include_directories(dep_stb INTERFACE
+            $<BUILD_INTERFACE:${stb_SOURCE_DIR}>
+            $<BUILD_INTERFACE:${stb_image_resize_SOURCE_DIR}>
+        )
     endif()
     add_library(dep::stb ALIAS dep_stb)
 endif()
