@@ -58,8 +58,17 @@ if(NOT TARGET dep::cuda)
     find_package(CUDAToolkit REQUIRED)
     add_library(dep_cuda INTERFACE IMPORTED)
     target_link_libraries(dep_cuda INTERFACE CUDA::cudart_static)
-    if((CMAKE_CXX_COMPILER_ID MATCHES "MSVC" OR CMAKE_CXX_SIMULATE_ID MATCHES "MSVC") AND NOT AC_ENABLE_STATIC_CRT) #suppress warning
-        target_link_options(dep_cuda INTERFACE /NODEFAULTLIB:LIBCMT)
+    # cudart_static.lib declares /DEFAULTLIB:LIBCMT up to CUDA 13.2.86. With the DLL CRT this makes the LNK4098 warn and mix two CRTs.
+    if((CMAKE_CXX_COMPILER_ID MATCHES "MSVC" OR CMAKE_CXX_SIMULATE_ID MATCHES "MSVC") AND NOT AC_ENABLE_STATIC_CRT)
+        target_link_options(dep_cuda INTERFACE LINKER:/NODEFAULTLIB:LIBCMT)
+    endif()
+    # nvcc on Windows always uses cl.exe as the host compiler.
+    if(WIN32 AND CMAKE_CUDA_COMPILER_ID MATCHES "NVIDIA")
+        # CUDA 12.9 and newer with MSVC host requires the conforming preprocessor for CCCL headers.
+        if(CMAKE_CUDA_COMPILER_VERSION VERSION_GREATER_EQUAL 12.9)
+            target_compile_options(dep_cuda INTERFACE $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:preprocessor>)
+        endif()
+        target_compile_options(dep_cuda INTERFACE $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:__cplusplus>)
     endif()
     add_library(dep::cuda ALIAS dep_cuda)
 endif()
