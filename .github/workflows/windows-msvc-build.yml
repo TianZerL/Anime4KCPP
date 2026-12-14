@@ -17,7 +17,7 @@ jobs:
         with:
           cuda: '12.9.1'
           method: 'network'
-          sub-packages: '["nvcc","cudart","cccl"]'
+          sub-packages: '["nvcc","cudart"]'
 
       - name: setup Qt
         uses: jurplel/install-qt-action@v4
@@ -198,7 +198,7 @@ jobs:
           retention-days: 7
 
   windows-build-aarch64:
-    runs-on: windows-latest
+    runs-on: windows-11-arm
     permissions:
       contents: read
     steps:
@@ -207,14 +207,14 @@ jobs:
         with:
           cuda: '13.5.1'
           method: 'network'
-          sub-packages: '["nvcc","nvvm","crt","cudart","cccl","cudart_cross"]'
+          sub-packages: '["nvcc","nvvm","crt","nvptxcompiler","cudart","cccl","cudart_cross"]'
 
       - name: setup Qt
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
           target: 'desktop'
-          arch: 'win64_msvc2022_arm64_cross_compiled'
+          arch: 'win64_msvc2022_arm64'
 
       - name: setup ffmpeg libraries
         run: |
@@ -238,7 +238,7 @@ jobs:
       - name: setup msvc paths
         uses: ilammy/msvc-dev-cmd@v1
         with:
-          arch: amd64_arm64
+          arch: arm64
 
       - name: build aarch64
         run: |
