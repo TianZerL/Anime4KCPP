@@ -17,7 +17,7 @@ jobs:
         with:
           cuda: '12.9.1'
           method: 'network'
-          sub-packages: '["nvcc","cudart"]'
+          sub-packages: '["nvcc","cudart","cccl"]'
 
       - name: setup Qt
         uses: jurplel/install-qt-action@v4
@@ -112,7 +112,7 @@ jobs:
         with:
           cuda: '11.8.0'
           method: 'network'
-          sub-packages: '["nvcc","cudart"]'
+          sub-packages: '["nvcc","cudart","thrust"]'
 
       - name: setup Qt
         uses: jurplel/install-qt-action@v4
@@ -207,7 +207,7 @@ jobs:
         with:
           cuda: '13.5.1'
           method: 'network'
-          sub-packages: '["nvcc","cudart","cccl","cudart_cross"]'
+          sub-packages: '["nvcc","nvvm","crt","cudart","cccl","cudart_cross"]'
 
       - name: setup Qt
         uses: jurplel/install-qt-action@v4
