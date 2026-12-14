@@ -139,7 +139,7 @@ jobs:
       - name: setup msvc paths
         uses: ilammy/msvc-dev-cmd@v1
         with:
-          arch: x86
+          arch: amd64_x86
           toolset: '14.29'
 
       - name: build x86
@@ -194,7 +194,7 @@ jobs:
           retention-days: 7
 
   windows-build-aarch64:
-    runs-on: windows-11-arm
+    runs-on: windows-latest
     permissions:
       contents: read
     steps:
@@ -208,7 +208,7 @@ jobs:
         with:
           version: '6.8.3'
           target: 'desktop'
-          arch: 'win64_msvc2022_arm64'
+          arch: 'win64_msvc2022_arm64_cross_compiled'
 
       - name: setup ffmpeg libraries
         run: |
@@ -232,7 +232,7 @@ jobs:
       - name: setup msvc paths
         uses: ilammy/msvc-dev-cmd@v1
         with:
-          arch: arm64
+          arch: amd64_arm64
 
       - name: build aarch64
         run: |
