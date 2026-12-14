@@ -8,7 +8,7 @@ on:
 
 jobs:
   windows-build-x64:
-    runs-on: windows-2022
+    runs-on: windows-latest
     permissions:
       contents: read
     steps:
@@ -32,7 +32,7 @@ jobs:
           mkdir ffmpeg_dll
           @('avcodec','avformat','avutil','swscale','swresample') | ForEach-Object { cp "./ffmpeg/bin/$_*.dll" ./ffmpeg_dll/ }
 
-      - name: Checkout Anime4KCPP repository
+      - name: checkout Anime4KCPP repository
         uses: actions/checkout@v7
         with:
           path: Anime4KCPP
@@ -43,19 +43,25 @@ jobs:
           cd release
           mkdir cli, gui, filter_avs_vs, filter_ds, benchmark
 
+      - name: setup msvc paths
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+          toolset: '14.44'
+
       - name: build x64
         run: |
           cd Anime4KCPP
           mkdir build_msvc_x64
           cd build_msvc_x64
-          cmake -A x64 -T v143 .. -DAC_PRESET_RELEASE=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
-          cmake --build . --config Release -j 4
-          cd ./bin/Release/
-          cp ./ac_cli.exe ../../../../release/cli/
-          cp ./ac_gui.exe ../../../../release/gui/
-          cp ./ac_filter_avs_vs.dll ../../../../release/filter_avs_vs
-          cp ./ac_filter_ds.dll ../../../../release/filter_ds
-          cp ./ac_benchmark.exe ../../../../release/benchmark
+          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER=cl -DCMAKE_CUDA_COMPILER=nvcc -DAC_PRESET_RELEASE=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
+          cmake --build . -j 4
+          cd ./bin/
+          cp ./ac_cli.exe ../../../release/cli/
+          cp ./ac_gui.exe ../../../release/gui/
+          cp ./ac_filter_avs_vs.dll ../../../release/filter_avs_vs
+          cp ./ac_filter_ds.dll ../../../release/filter_ds
+          cp ./ac_benchmark.exe ../../../release/benchmark
 
       - name: zip cli files
         run: |
@@ -90,11 +96,12 @@ jobs:
         with:
           name: release-x64
           path: release/*.zip
-          archive: false
+          compression-level: 0
+          if-no-files-found: error
           retention-days: 7
 
   windows-build-x86:
-    runs-on: windows-2022
+    runs-on: windows-latest
     permissions:
       contents: read
     steps:
@@ -118,7 +125,7 @@ jobs:
           mkdir ffmpeg_dll
           @('avcodec','avformat','avutil','swscale','swresample') | ForEach-Object { cp "./ffmpeg/bin/$_*.dll" ./ffmpeg_dll/ }
 
-      - name: Checkout Anime4KCPP repository
+      - name: checkout Anime4KCPP repository
         uses: actions/checkout@v7
         with:
           path: Anime4KCPP
@@ -129,24 +136,25 @@ jobs:
           cd release
           mkdir cli, gui, filter_avs_vs, filter_ds, benchmark
 
+      - name: setup msvc paths
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+          toolset: '14.29'
+
       - name: build x86
         run: |
-          Write-Host "CUDA_PATH=$env:CUDA_PATH"
-          Get-ChildItem -Recurse "$env:CUDA_PATH\extras" -Filter "CUDA 11.8.*" -ErrorAction SilentlyContinue
-          Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\MSBuild\Microsoft\VC\v170\BuildCustomizations" -Filter "CUDA*" -ErrorAction SilentlyContinue
-          Get-Content "$env:CUDA_PATH\version.json" -ErrorAction SilentlyContinue
           cd Anime4KCPP
           mkdir build_msvc_x86
           cd build_msvc_x86
-          & "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x86 -vcvars_ver=14.29
-          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=cl -DCMAKE_CUDA_COMPILER=nvcc -DAC_PRESET_RELEASE=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
-          cmake --build . --config Release -j 4
+          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER=cl -DCMAKE_CUDA_COMPILER=nvcc -DAC_PRESET_RELEASE=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
+          cmake --build . -j 4
           cd ./bin/
-          cp ./ac_cli.exe ../../../../release/cli/
-          cp ./ac_gui.exe ../../../../release/gui/
-          cp ./ac_filter_avs_vs.dll ../../../../release/filter_avs_vs
-          cp ./ac_filter_ds.dll ../../../../release/filter_ds
-          cp ./ac_benchmark.exe ../../../../release/benchmark
+          cp ./ac_cli.exe ../../../release/cli/
+          cp ./ac_gui.exe ../../../release/gui/
+          cp ./ac_filter_avs_vs.dll ../../../release/filter_avs_vs
+          cp ./ac_filter_ds.dll ../../../release/filter_ds
+          cp ./ac_benchmark.exe ../../../release/benchmark
 
       - name: zip cli files
         run: |
@@ -181,7 +189,8 @@ jobs:
         with:
           name: release-x86
           path: release/*.zip
-          archive: false
+          compression-level: 0
+          if-no-files-found: error
           retention-days: 7
 
   windows-release:
