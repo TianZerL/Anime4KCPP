@@ -1,3 +1,8 @@
+# Workaround for non Visual Studio generator for x86 build.
+if(WIN32 AND BUILD_ARCH_32BIT AND NOT CMAKE_GENERATOR MATCHES "Visual Studio")
+    string(APPEND CMAKE_CUDA_FLAGS " -m32")
+endif()
+
 enable_language(CUDA)
 
 set(CMAKE_CUDA_STANDARD 17)
