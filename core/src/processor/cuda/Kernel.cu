@@ -900,7 +900,7 @@ namespace ac::core::cuda
         kernel::conv3x3_conv1x1<OpImplCUDA, DataType::Float16, DataType::Float16, 8, 8, 8, false, true> <<< grid, block, 0, stream >>> (
             src.ptr(), src.width(), src.height(), src.channels(), src.stride(),
             dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(),
-            kernels1, biases1, PReLU(alphas1), nullptr,
+            kernels1, biases1, PReLU(alphas1), 0,
             kernels2, biases2, PReLU(alphas2), ResidualArg{ feat.ptr(), feat.width(), feat.height(), feat.channels(), feat.stride(), 1.0f });
     }
     template<>
@@ -979,7 +979,7 @@ namespace ac::core::cuda
         kernel::conv3x3_conv1x1<OpImplCUDA, DataType::Float16, DataType::Float16, 16, 16, 16, false, true> <<< grid, block, 0, stream >>> (
             src.ptr(), src.width(), src.height(), src.channels(), src.stride(),
             dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(),
-            kernels1, biases1, PReLU(alphas1), nullptr,
+            kernels1, biases1, PReLU(alphas1), 0,
             kernels2, biases2, PReLU(alphas2), ResidualArg{ feat.ptr(), feat.width(), feat.height(), feat.channels(), feat.stride(), 1.0f });
     }
 }
