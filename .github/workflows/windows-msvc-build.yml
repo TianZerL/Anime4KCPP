@@ -16,6 +16,7 @@ jobs:
         uses: Jimver/cuda-toolkit@v0.2.36
         with:
           cuda: '12.9.1'
+          method: 'network'
           sub-packages: '["nvcc","cudart"]'
 
       - name: setup Qt
@@ -110,6 +111,7 @@ jobs:
         uses: Jimver/cuda-toolkit@v0.2.36
         with:
           cuda: '11.8.0'
+          method: 'network'
           sub-packages: '["nvcc","cudart"]'
 
       - name: setup Qt
@@ -204,6 +206,7 @@ jobs:
         uses: vhrabar/cuda-toolkit@temp
         with:
           cuda: '13.5.1'
+          method: 'network'
           sub-packages: '["nvcc","cudart","cccl","cudart_cross"]'
 
       - name: setup Qt
