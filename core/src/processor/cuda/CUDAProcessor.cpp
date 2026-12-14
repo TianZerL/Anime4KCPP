@@ -40,7 +40,10 @@ namespace ac::core::cuda
             id = deviceId;
             vram = static_cast<int>(deviceProp.totalGlobalMem >> 20);
             computeCapability = deviceProp.major * 10 + deviceProp.minor;
-            memoryPoolsSupported = deviceProp.memoryPoolsSupported;
+
+            int memoryPoolsSupportedFlag = 0;
+            cudaDeviceGetAttribute(&memoryPoolsSupportedFlag, cudaDevAttrMemoryPoolsSupported, deviceId);
+            memoryPoolsSupported = memoryPoolsSupportedFlag != 0;
 
             int clockRate = 0;
             cudaDeviceGetAttribute(&clockRate, cudaDevAttrClockRate, deviceId);
