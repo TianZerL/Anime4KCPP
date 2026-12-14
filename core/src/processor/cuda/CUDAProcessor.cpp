@@ -294,7 +294,7 @@ namespace ac::core::cuda
         CUDAProcessorSeqCNN(const int device, const Model& model) noexcept : CUDAProcessorBase(device), model(model)
         {
             auto& err = errors.local(); if (err != cudaSuccess) return;
-            err = cudaSetDevice(idx); if (err != cudaSuccess) return;
+            err = ((void)cudaGetLastError(), cudaSetDevice(idx)); if (err != cudaSuccess) return;
 
             for (int i = 0; i < model.kernels(); i++)
             {
@@ -331,7 +331,7 @@ namespace ac::core::cuda
         {
             // there should not be any error here, we tentatively keep 'err' to avoid ignoring the return value.
             auto& err = errors.local();
-            err = cudaSetDevice(idx);
+            err = ((void)cudaGetLastError(), cudaSetDevice(idx));
 
             for(auto kernel : kernels) err = cudaFree(kernel);
             for(auto bias : biases) err = cudaFree(bias);
@@ -388,7 +388,7 @@ void ac::core::cuda::CUDAProcessor<ac::core::model::ACNetLegacy>::process(const 
     auto& err = errors.local();
     auto stream = cudaStreamPerThread;
 
-    err = cudaSetDevice(idx); if (err != cudaSuccess) return;
+    err = ((void)cudaGetLastError(), cudaSetDevice(idx)); if (err != cudaSuccess) return;
 
     auto& inImageBuffer = inImageBuffers.local(allocator, stream);
     auto& tmp1ImageBuffer = tmp1ImageBuffers.local(allocator, stream);
@@ -456,7 +456,7 @@ void ac::core::cuda::CUDAProcessor<ac::core::model::ACNet<8>>::process(const Ima
     auto& err = errors.local();
     auto stream = cudaStreamPerThread;
 
-    err = cudaSetDevice(idx); if (err != cudaSuccess) return;
+    err = ((void)cudaGetLastError(), cudaSetDevice(idx)); if (err != cudaSuccess) return;
 
     auto& inImageBuffer = inImageBuffers.local(allocator, stream);
     auto& tmp1ImageBuffer = tmp1ImageBuffers.local(allocator, stream);
@@ -525,7 +525,7 @@ void ac::core::cuda::CUDAProcessor<ac::core::model::ARNet<8>>::process(const Ima
     auto& err = errors.local();
     auto stream = cudaStreamPerThread;
 
-    err = cudaSetDevice(idx); if (err != cudaSuccess) return;
+    err = ((void)cudaGetLastError(), cudaSetDevice(idx)); if (err != cudaSuccess) return;
 
     auto& inImageBuffer = inImageBuffers.local(allocator, stream);
     auto& tmp1ImageBuffer = tmp1ImageBuffers.local(allocator, stream);
@@ -601,7 +601,7 @@ void ac::core::cuda::CUDAProcessor<ac::core::model::ArtCNN<16>>::process(const I
     auto& err = errors.local();
     auto stream = cudaStreamPerThread;
 
-    err = cudaSetDevice(idx); if (err != cudaSuccess) return;
+    err = ((void)cudaGetLastError(), cudaSetDevice(idx)); if (err != cudaSuccess) return;
 
     auto& inImageBuffer = inImageBuffers.local(allocator, stream);
     auto& tmp1ImageBuffer = tmp1ImageBuffers.local(allocator, stream);
@@ -677,7 +677,7 @@ void ac::core::cuda::CUDAProcessor<ac::core::model::ArtCNN<32>>::process(const I
     auto& err = errors.local();
     auto stream = cudaStreamPerThread;
 
-    err = cudaSetDevice(idx); if (err != cudaSuccess) return;
+    err = ((void)cudaGetLastError(), cudaSetDevice(idx)); if (err != cudaSuccess) return;
 
     auto& inImageBuffer = inImageBuffers.local(allocator, stream);
     auto& tmp1ImageBuffer = tmp1ImageBuffers.local(allocator, stream);
@@ -753,7 +753,7 @@ void ac::core::cuda::CUDAProcessor<ac::core::model::FSRCNNX<8>>::process(const I
     auto& err = errors.local();
     auto stream = cudaStreamPerThread;
 
-    err = cudaSetDevice(idx); if (err != cudaSuccess) return;
+    err = ((void)cudaGetLastError(), cudaSetDevice(idx)); if (err != cudaSuccess) return;
 
     auto& inImageBuffer = inImageBuffers.local(allocator, stream);
     auto& tmp1ImageBuffer = tmp1ImageBuffers.local(allocator, stream);
@@ -831,7 +831,7 @@ void ac::core::cuda::CUDAProcessor<ac::core::model::FSRCNNX<16>>::process(const 
     auto& err = errors.local();
     auto stream = cudaStreamPerThread;
 
-    err = cudaSetDevice(idx); if (err != cudaSuccess) return;
+    err = ((void)cudaGetLastError(), cudaSetDevice(idx)); if (err != cudaSuccess) return;
 
     auto& inImageBuffer = inImageBuffers.local(allocator, stream);
     auto& tmp1ImageBuffer = tmp1ImageBuffers.local(allocator, stream);
