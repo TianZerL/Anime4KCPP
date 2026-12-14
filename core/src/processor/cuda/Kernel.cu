@@ -384,6 +384,8 @@ namespace ac::core::cuda
                 }
             }
 
+            __syncthreads();
+
             copyToShared<knum1x1>(kptr, kernels1x1);
             copyToShared<bnum1x1>(bptr, biases1x1);
 
@@ -411,7 +413,7 @@ namespace ac::core::cuda
                 }
             }
         }
-    
+
         template <typename OpImpl, typename IN, typename OUT, int kw, int kh, int cin, int upscale, typename ActiveFunc, typename NearestInterpolationArg>
         __global__ void conv_pixelshuffle(
             const void* const __restrict__ sptr,
@@ -766,16 +768,16 @@ namespace ac::core::cuda
         switch (dst.type())
         {
         case DeviceImage::UInt8:
-            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::UInt8, 3, 3, 16, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, nullptr);
+            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::UInt8, 3, 3, 16, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, 0);
             break;
         case DeviceImage::UInt16:
-            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::UInt16, 3, 3, 16, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, nullptr);
+            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::UInt16, 3, 3, 16, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, 0);
             break;
         case DeviceImage::Float16:
-            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::Float16, 3, 3, 16, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, nullptr);
+            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::Float16, 3, 3, 16, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, 0);
             break;
         case DeviceImage::Float32:
-            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::Float32, 3, 3, 16, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, nullptr);
+            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::Float32, 3, 3, 16, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, 0);
             break;
         }
     }
@@ -845,16 +847,16 @@ namespace ac::core::cuda
         switch (dst.type())
         {
         case DeviceImage::UInt8:
-            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::UInt8, 3, 3, 32, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, nullptr);
+            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::UInt8, 3, 3, 32, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, 0);
             break;
         case DeviceImage::UInt16:
-            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::UInt16, 3, 3, 32, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, nullptr);
+            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::UInt16, 3, 3, 32, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, 0);
             break;
         case DeviceImage::Float16:
-            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::Float16, 3, 3, 32, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, nullptr);
+            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::Float16, 3, 3, 32, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, 0);
             break;
         case DeviceImage::Float32:
-            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::Float32, 3, 3, 32, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, nullptr);
+            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::Float32, 3, 3, 32, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, 0);
             break;
         }
     }
@@ -898,7 +900,7 @@ namespace ac::core::cuda
         kernel::conv3x3_conv1x1<OpImplCUDA, DataType::Float16, DataType::Float16, 8, 8, 8, false, true> <<< grid, block, 0, stream >>> (
             src.ptr(), src.width(), src.height(), src.channels(), src.stride(),
             dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(),
-            kernels1, biases1, PReLU(alphas1), nullptr,
+            kernels1, biases1, PReLU(alphas1), 0,
             kernels2, biases2, PReLU(alphas2), ResidualArg{ feat.ptr(), feat.width(), feat.height(), feat.channels(), feat.stride(), 1.0f });
     }
     template<>
@@ -913,13 +915,17 @@ namespace ac::core::cuda
         switch (dst.type())
         {
         case DeviceImage::UInt8:
-            return kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::UInt8, 3, 3, 8, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, nullptr);
+            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::UInt8, 3, 3, 8, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, 0);
+            break;
         case DeviceImage::UInt16:
-            return kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::UInt16, 3, 3, 8, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, nullptr);
+            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::UInt16, 3, 3, 8, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, 0);
+            break;
         case DeviceImage::Float16:
-            return kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::Float16, 3, 3, 8, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, nullptr);
+            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::Float16, 3, 3, 8, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, 0);
+            break;
         case DeviceImage::Float32:
-            return kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::Float32, 3, 3, 8, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, nullptr);
+            kernel::conv_pixelshuffle<OpImplCUDA, DataType::Float16, DataType::Float32, 3, 3, 8, 2> <<< grid, block, 0, stream >>> (src.ptr(), src.width(), src.height(), src.channels(), src.stride(), dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(), kernels, biases, Identity{}, 0);
+            break;
         }
     }
 
@@ -973,7 +979,7 @@ namespace ac::core::cuda
         kernel::conv3x3_conv1x1<OpImplCUDA, DataType::Float16, DataType::Float16, 16, 16, 16, false, true> <<< grid, block, 0, stream >>> (
             src.ptr(), src.width(), src.height(), src.channels(), src.stride(),
             dst.ptr(), dst.width(), dst.height(), dst.channels(), dst.stride(),
-            kernels1, biases1, PReLU(alphas1), nullptr,
+            kernels1, biases1, PReLU(alphas1), 0,
             kernels2, biases2, PReLU(alphas2), ResidualArg{ feat.ptr(), feat.width(), feat.height(), feat.channels(), feat.stride(), 1.0f });
     }
 }
