@@ -131,12 +131,17 @@ jobs:
 
       - name: build x86
         run: |
+          Write-Host "CUDA_PATH=$env:CUDA_PATH"
+          Get-ChildItem -Recurse "$env:CUDA_PATH\extras" -Filter "CUDA 11.8.*" -ErrorAction SilentlyContinue
+          Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\MSBuild\Microsoft\VC\v170\BuildCustomizations" -Filter "CUDA*" -ErrorAction SilentlyContinue
+          Get-Content "$env:CUDA_PATH\version.json" -ErrorAction SilentlyContinue
           cd Anime4KCPP
           mkdir build_msvc_x86
           cd build_msvc_x86
-          cmake -A Win32 -T v142 .. -DAC_PRESET_RELEASE=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
+          & "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x86 -vcvars_ver=14.29
+          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=cl -DCMAKE_CUDA_COMPILER=nvcc -DAC_PRESET_RELEASE=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
           cmake --build . --config Release -j 4
-          cd ./bin/Release/
+          cd ./bin/
           cp ./ac_cli.exe ../../../../release/cli/
           cp ./ac_gui.exe ../../../../release/gui/
           cp ./ac_filter_avs_vs.dll ../../../../release/filter_avs_vs
