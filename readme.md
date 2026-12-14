@@ -55,7 +55,7 @@ Manual configuration (optional):
 | [VapourSynth SDK](https://github.com/vapoursynth/vapoursynth/tree/master/include)                                                    | AC_BUILD_FILTER_VAPOURSYNTH | filter(vapoursynth) | Automatic   | pkg-config / AC_PATH_VAPOURSYNTH_SDK |
 | [doctest](https://github.com/doctest/doctest)                                                                                        | AC_BUILD_TESTS              | tests               | Automatic   | find_package / AC_PATH_DOCTEST       |
 
-- The minimum tested version of the CUDA Toolkit is 11.
+- The minimum tested version of the CUDA Toolkit is 11.8 (theoretically 11.2).
 - The minimum version of FFmpeg libraries is FFmpeg 4.
 - Both Qt5 and Qt6 should be OK.
 - VapourSynth SDK 4 is required.
