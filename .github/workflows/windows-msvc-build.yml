@@ -207,7 +207,7 @@ jobs:
         with:
           cuda: '13.5.1'
           method: 'network'
-          sub-packages: '["nvcc","nvvm","crt","nvptxcompiler","cudart","cccl","cudart_cross"]'
+          sub-packages: '["nvcc","nvvm","crt","nvptxcompiler","cudart","cccl"]'
 
       - name: setup Qt
         uses: jurplel/install-qt-action@v4
