@@ -49,7 +49,7 @@ namespace ac::core::cpu
                         s[n] = wasm_f32x4_add(wasm_f32x4_mul(r, k), s[n]);
                     }
                 }
-                if constexpr (remain)
+                if constexpr (remain > 0)
                     for (int c = count * vstep; c < cin; c++)
                         for (int n = 0; n < scount; n++)
                             out[sgroupIdx * sgroupSize + n] += rptr[p][c] * kernels[(sgroupIdx * sgroupSize + n) * cin * cpos + cin * p + c];
@@ -85,7 +85,7 @@ namespace ac::core::cpu
                 }
                 sum += hsum(s);
 
-                if constexpr (remain)
+                if constexpr (remain > 0)
                     for (int i = count * vstep; i < vsize; i++)
                         sum += v1[i] * v2[i];
 
@@ -151,10 +151,10 @@ namespace ac::core::cpu
 
                 v128_t s[sgroup > 0 ? scount : sremian];
 
-                if constexpr (sgroup)
+                if constexpr (sgroup > 0)
                     for (int i = 0; i < sgroup; i++)
                         conv_kernel<cin, cpos, scount, scount>(i, rptr, s, out, kernels);
-                if constexpr (sremian)
+                if constexpr (sremian > 0)
                     conv_kernel<cin, cpos, scount, sremian>(sgroup, rptr, s, out, kernels);
             }
         }

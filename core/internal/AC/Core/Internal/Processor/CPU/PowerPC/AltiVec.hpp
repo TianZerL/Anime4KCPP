@@ -57,7 +57,7 @@ namespace ac::core::cpu
                         s[n] = vec_madd(r, k, s[n]);
                     }
                 }
-                if constexpr (remain)
+                if constexpr (remain > 0)
                     for (int c = count * vstep; c < cin; c++)
                         for (int n = 0; n < scount; n++)
                             out[sgroupIdx * sgroupSize + n] += rptr[p][c] * kernels[(sgroupIdx * sgroupSize + n) * cin * cpos + cin * p + c];
@@ -93,7 +93,7 @@ namespace ac::core::cpu
                 }
                 sum += hsum(s);
 
-                if constexpr (remain)
+                if constexpr (remain > 0)
                     for (int i = count * vstep; i < vsize; i++)
                         sum += v1[i] * v2[i];
 
@@ -104,7 +104,7 @@ namespace ac::core::cpu
         template <int cout, int cpos>
         static AC_FORCE_INLINE void conv_cin1(const float* const rptr, float* const out, const float* const kernels, const float* const biases) noexcept
         {
-            if constexpr ((vsx && (cpos < vstep)) || (!vsx && (cpos % vstep)))
+            if constexpr ((vsx && (cpos < vstep)) || (!vsx && ((cpos % vstep) != 0)))
             {
 #           ifdef AC_CORE_WITH_EIGEN3
                 OpImplEigen3::template conv_cin1<cout, cpos>(rptr, out, kernels, biases);
@@ -141,7 +141,7 @@ namespace ac::core::cpu
         template <int cin, int cout, int cpos>
         static AC_FORCE_INLINE void conv(const float* const* const rptr, float* const out, const float* const kernels, const float* const biases) noexcept
         {
-            if constexpr ((vsx && (cin < vstep)) || (!vsx && (cin % vstep)))
+            if constexpr ((vsx && (cin < vstep)) || (!vsx && ((cin % vstep) != 0)))
             {
 #           ifdef AC_CORE_WITH_EIGEN3
                 OpImplEigen3::template conv<cin, cout, cpos>(rptr, out, kernels, biases);
@@ -159,10 +159,10 @@ namespace ac::core::cpu
 
                 vector float s[sgroup > 0 ? scount : sremian];
 
-                if constexpr (sgroup)
+                if constexpr (sgroup > 0)
                     for (int i = 0; i < sgroup; i++)
                         conv_kernel<cin, cpos, scount, scount>(i, rptr, s, out, kernels);
-                if constexpr (sremian)
+                if constexpr (sremian > 0)
                     conv_kernel<cin, cpos, scount, sremian>(sgroup, rptr, s, out, kernels);
             }
         }
