@@ -34,7 +34,7 @@ jobs:
       - name: setup Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.12.*'
+          version: '6.8.*'
           target: 'desktop'
           arch: 'win64_msvc2022_64'
 
