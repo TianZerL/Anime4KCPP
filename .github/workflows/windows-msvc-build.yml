@@ -69,34 +69,34 @@ jobs:
         run: |
           cp ./ffmpeg_dll/* ./release/cli/
           cd ./release/cli/
-          7z a -tzip ../Anime4KCPP-CLI-${{ github.ref_name }}-win-x64-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-CLI-${{ github.ref_name }}-windows-x64-msvc.zip *
 
       - name: zip gui files
         run: |
           cp ./ffmpeg_dll/* ./release/gui/
           cd ./release/gui/
           windeployqt --release ac_gui.exe
-          7z a -tzip ../Anime4KCPP-GUI-${{ github.ref_name }}-win-x64-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-GUI-${{ github.ref_name }}-windows-x64-msvc.zip *
 
       - name: zip filter avs_vs files
         run: |
           cd ./release/filter_avs_vs/
-          7z a -tzip ../Anime4KCPP-Filter-AVS-VS-${{ github.ref_name }}-win-x64-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-Filter-AVS-VS-${{ github.ref_name }}-windows-x64-msvc.zip *
 
       - name: zip filter ds files
         run: |
           cd ./release/filter_ds/
-          7z a -tzip ../Anime4KCPP-Filter-DS-${{ github.ref_name }}-win-x64-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-Filter-DS-${{ github.ref_name }}-windows-x64-msvc.zip *
 
       - name: zip benchmark files
         run: |
           cd ./release/benchmark/
-          7z a -tzip ../Anime4KCPP-Benchmark-${{ github.ref_name }}-win-x64-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-Benchmark-${{ github.ref_name }}-windows-x64-msvc.zip *
 
       - name: upload zips
         uses: actions/upload-artifact@v7
         with:
-          name: release-x64
+          name: windows-release-x64
           path: release/*.zip
           compression-level: 0
           if-no-files-found: error
@@ -164,40 +164,40 @@ jobs:
         run: |
           cp ./ffmpeg_dll/* ./release/cli/
           cd ./release/cli/
-          7z a -tzip ../Anime4KCPP-CLI-${{ github.ref_name }}-win-x86-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-CLI-${{ github.ref_name }}-windows-x86-msvc.zip *
 
       - name: zip gui files
         run: |
           cp ./ffmpeg_dll/* ./release/gui/
           cd ./release/gui/
           windeployqt --release ac_gui.exe
-          7z a -tzip ../Anime4KCPP-GUI-${{ github.ref_name }}-win-x86-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-GUI-${{ github.ref_name }}-windows-x86-msvc.zip *
 
       - name: zip filter avs_vs files
         run: |
           cd ./release/filter_avs_vs/
-          7z a -tzip ../Anime4KCPP-Filter-AVS-VS-${{ github.ref_name }}-win-x86-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-Filter-AVS-VS-${{ github.ref_name }}-windows-x86-msvc.zip *
 
       - name: zip filter ds files
         run: |
           cd ./release/filter_ds/
-          7z a -tzip ../Anime4KCPP-Filter-DS-${{ github.ref_name }}-win-x86-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-Filter-DS-${{ github.ref_name }}-windows-x86-msvc.zip *
 
       - name: zip benchmark files
         run: |
           cd ./release/benchmark/
-          7z a -tzip ../Anime4KCPP-Benchmark-${{ github.ref_name }}-win-x86-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-Benchmark-${{ github.ref_name }}-windows-x86-msvc.zip *
 
       - name: upload zips
         uses: actions/upload-artifact@v7
         with:
-          name: release-x86
+          name: windows-release-x86
           path: release/*.zip
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
-  windows-build-aarch64:
+  windows-build-arm64:
     runs-on: windows-11-arm
     permissions:
       contents: read
@@ -240,11 +240,11 @@ jobs:
         with:
           arch: arm64
 
-      - name: build aarch64
+      - name: build arm64
         run: |
           cd Anime4KCPP
-          mkdir build_msvc_aarch64
-          cd build_msvc_aarch64
+          mkdir build_msvc_arm64
+          cd build_msvc_arm64
           cmake -G Ninja .. -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER=cl -DCMAKE_CUDA_COMPILER=nvcc -DAC_PRESET_RELEASE=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
           cmake --build . -j 4
           cd ./bin/
@@ -258,41 +258,41 @@ jobs:
         run: |
           cp ./ffmpeg_dll/* ./release/cli/
           cd ./release/cli/
-          7z a -tzip ../Anime4KCPP-CLI-${{ github.ref_name }}-win-aarch64-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-CLI-${{ github.ref_name }}-windows-arm64-msvc.zip *
 
       - name: zip gui files
         run: |
           cp ./ffmpeg_dll/* ./release/gui/
           cd ./release/gui/
           windeployqt --release ac_gui.exe
-          7z a -tzip ../Anime4KCPP-GUI-${{ github.ref_name }}-win-aarch64-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-GUI-${{ github.ref_name }}-windows-arm64-msvc.zip *
 
       - name: zip filter avs_vs files
         run: |
           cd ./release/filter_avs_vs/
-          7z a -tzip ../Anime4KCPP-Filter-AVS-VS-${{ github.ref_name }}-win-aarch64-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-Filter-AVS-VS-${{ github.ref_name }}-windows-arm64-msvc.zip *
 
       - name: zip filter ds files
         run: |
           cd ./release/filter_ds/
-          7z a -tzip ../Anime4KCPP-Filter-DS-${{ github.ref_name }}-win-aarch64-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-Filter-DS-${{ github.ref_name }}-windows-arm64-msvc.zip *
 
       - name: zip benchmark files
         run: |
           cd ./release/benchmark/
-          7z a -tzip ../Anime4KCPP-Benchmark-${{ github.ref_name }}-win-aarch64-MSVC.zip *
+          7z a -tzip ../Anime4KCPP-Benchmark-${{ github.ref_name }}-windows-arm64-msvc.zip *
 
       - name: upload zips
         uses: actions/upload-artifact@v7
         with:
-          name: release-aarch64
+          name: windows-release-arm64
           path: release/*.zip
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
   windows-release:
-    needs: [windows-build-x64, windows-build-x86, windows-build-aarch64]
+    needs: [windows-build-x64, windows-build-x86, windows-build-arm64]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
