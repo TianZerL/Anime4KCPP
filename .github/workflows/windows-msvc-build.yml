@@ -5,9 +5,21 @@ on:
       - 'ci-win-*'
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: 'Which targets to build'
+        type: choice
+        default: all
+        options:
+          - all
+          - x64
+          - x86
+          - arm64
 
 jobs:
   windows-build-x64:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'x64' }}
     runs-on: windows-latest
     permissions:
       contents: read
@@ -22,7 +34,7 @@ jobs:
       - name: setup Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: '6.12.*'
           target: 'desktop'
           arch: 'win64_msvc2022_64'
 
@@ -103,6 +115,7 @@ jobs:
           retention-days: 7
 
   windows-build-x86:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'x86' }}
     runs-on: windows-latest
     permissions:
       contents: read
@@ -117,7 +130,7 @@ jobs:
       - name: setup Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '5.15.2'
+          version: '5.15.*'
           target: 'desktop'
           arch: 'win32_msvc2019'
 
@@ -198,6 +211,7 @@ jobs:
           retention-days: 7
 
   windows-build-arm64:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'arm64' }}
     runs-on: windows-11-arm
     permissions:
       contents: read
@@ -212,7 +226,7 @@ jobs:
       - name: setup Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: '6.12.*'
           target: 'desktop'
           arch: 'win64_msvc2022_arm64'
 
