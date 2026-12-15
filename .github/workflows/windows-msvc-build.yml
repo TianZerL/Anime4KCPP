@@ -45,8 +45,8 @@ jobs:
           cd release
           mkdir cli, gui, filter_avs_vs, filter_ds, benchmark
 
-      - name: setup msvc paths
-        uses: ilammy/msvc-dev-cmd@v1
+      - name: setup msvc dev
+        uses: TheMrMilchmann/setup-msvc-dev@v4
         with:
           arch: x64
           toolset: '14.44'
@@ -140,8 +140,8 @@ jobs:
           cd release
           mkdir cli, gui, filter_avs_vs, filter_ds, benchmark
 
-      - name: setup msvc paths
-        uses: ilammy/msvc-dev-cmd@v1
+      - name: setup msvc dev
+        uses: TheMrMilchmann/setup-msvc-dev@v4
         with:
           arch: amd64_x86
           toolset: '14.29'
@@ -235,8 +235,8 @@ jobs:
           cd release
           mkdir cli, gui, filter_avs_vs, filter_ds, benchmark
 
-      - name: setup msvc paths
-        uses: ilammy/msvc-dev-cmd@v1
+      - name: setup msvc dev
+        uses: TheMrMilchmann/setup-msvc-dev@v4
         with:
           arch: arm64
 
