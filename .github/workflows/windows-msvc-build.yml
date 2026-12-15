@@ -68,7 +68,7 @@ jobs:
           cd Anime4KCPP
           mkdir build_msvc_x64
           cd build_msvc_x64
-          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER=cl -DCMAKE_CUDA_COMPILER=nvcc -DAC_PRESET_RELEASE=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
+          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER=cl -DCMAKE_CUDA_COMPILER=nvcc -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
           cmake --build . -j 4
           cd ./bin/
           cp ./ac_cli.exe ../../../release/cli/
@@ -76,6 +76,28 @@ jobs:
           cp ./ac_filter_avs_vs.dll ../../../release/filter_avs_vs
           cp ./ac_filter_ds.dll ../../../release/filter_ds
           cp ./ac_benchmark.exe ../../../release/benchmark
+
+      - name: run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build_msvc_x64
+          ctest --output-on-failure
+
+      - name: warn if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: Write-Host "::warning::[${{ github.job }}] Unit tests failed"
+
+      - name: run benchmark
+        id: benchmark
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build_msvc_x64/bin
+          ./ac_benchmark.exe
+
+      - name: warn if benchmark failed
+        if: steps.benchmark.outcome == 'failure'
+        run: Write-Host "::warning::[${{ github.job }}] Benchmark failed"
 
       - name: zip cli files
         run: |
@@ -164,7 +186,7 @@ jobs:
           cd Anime4KCPP
           mkdir build_msvc_x86
           cd build_msvc_x86
-          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER=cl -DCMAKE_CUDA_COMPILER=nvcc -DAC_PRESET_RELEASE=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
+          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER=cl -DCMAKE_CUDA_COMPILER=nvcc -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
           cmake --build . -j 4
           cd ./bin/
           cp ./ac_cli.exe ../../../release/cli/
@@ -172,6 +194,28 @@ jobs:
           cp ./ac_filter_avs_vs.dll ../../../release/filter_avs_vs
           cp ./ac_filter_ds.dll ../../../release/filter_ds
           cp ./ac_benchmark.exe ../../../release/benchmark
+
+      - name: run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build_msvc_x86
+          ctest --output-on-failure
+
+      - name: warn if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: Write-Host "::warning::[${{ github.job }}] Unit tests failed"
+
+      - name: run benchmark
+        id: benchmark
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build_msvc_x86/bin
+          ./ac_benchmark.exe
+
+      - name: warn if benchmark failed
+        if: steps.benchmark.outcome == 'failure'
+        run: Write-Host "::warning::[${{ github.job }}] Benchmark failed"
 
       - name: zip cli files
         run: |
@@ -259,7 +303,7 @@ jobs:
           cd Anime4KCPP
           mkdir build_msvc_arm64
           cd build_msvc_arm64
-          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER=cl -DCMAKE_CUDA_COMPILER=nvcc -DAC_PRESET_RELEASE=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
+          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER=cl -DCMAKE_CUDA_COMPILER=nvcc -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
           cmake --build . -j 4
           cd ./bin/
           cp ./ac_cli.exe ../../../release/cli/
@@ -267,6 +311,28 @@ jobs:
           cp ./ac_filter_avs_vs.dll ../../../release/filter_avs_vs
           cp ./ac_filter_ds.dll ../../../release/filter_ds
           cp ./ac_benchmark.exe ../../../release/benchmark
+
+      - name: run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build_msvc_arm64
+          ctest --output-on-failure
+
+      - name: warn if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: Write-Host "::warning::[${{ github.job }}] Unit tests failed"
+
+      - name: run benchmark
+        id: benchmark
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build_msvc_arm64/bin
+          ./ac_benchmark.exe
+
+      - name: warn if benchmark failed
+        if: steps.benchmark.outcome == 'failure'
+        run: Write-Host "::warning::[${{ github.job }}] Benchmark failed"
 
       - name: zip cli files
         run: |
