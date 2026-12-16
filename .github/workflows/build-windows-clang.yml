@@ -184,7 +184,7 @@ jobs:
           cd Anime4KCPP
           mkdir build_clang_x86
           cd build_clang_x86
-          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER_TARGET=i686-pc-windows-msvc -DCMAKE_C_COMPILER_TARGET=i686-pc-windows-msvc -DCMAKE_CUDA_COMPILER=nvcc -DCMAKE_CUDA_HOST_COMPILER=cl -DCMAKE_RC_COMPILER=llvm-rc -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
+          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER_TARGET=i686-pc-windows-msvc -DCMAKE_C_COMPILER_TARGET=i686-pc-windows-msvc -DCMAKE_CUDA_COMPILER=nvcc -DCMAKE_CUDA_HOST_COMPILER=cl -DCMAKE_RC_COMPILER=llvm-rc -DCMAKE_EXE_LINKER_FLAGS='-Wl,/SAFESEH:NO' -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
           cmake --build . -j 4
           cd ./bin/
           cp ./ac_cli.exe ../../../release/cli/
