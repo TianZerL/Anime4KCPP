@@ -111,7 +111,7 @@ namespace ac::video::detail
                 while (!decodeChan.isClosed()) process();
                 while (!decodeChan.empty()) process();
                 // last one close the door
-                if(remainingThreads.fetch_sub(1, std::memory_order_relaxed) == 1) encodeChan.close();
+                if(remainingThreads.fetch_sub(1, std::memory_order_acq_rel) == 1) encodeChan.close();
             });
         }
 

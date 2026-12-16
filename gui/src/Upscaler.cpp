@@ -97,7 +97,7 @@ void Upscaler::start(const QList<QSharedPointer<TaskData>>& taskList)
 
         for (auto&& task : videoTaskList)
         {
-            ac::util::Defer defer([this]() { if (dptr->total.fetch_sub(1, std::memory_order_relaxed) == 1) emit stopped(); });
+            ac::util::Defer defer([this]() { if (dptr->total.fetch_sub(1, std::memory_order_acq_rel) == 1) emit stopped(); });
             emit progress(0);
             if (!dptr->stopFlag.load(std::memory_order_relaxed))
             {
@@ -176,14 +176,14 @@ void Upscaler::start(const QList<QSharedPointer<TaskData>>& taskList)
     for (auto&& task : videoTaskList)
     {
         emit task->finished(false);
-        if (dptr->total.fetch_sub(1, std::memory_order_relaxed) == 1) emit stopped();
+        if (dptr->total.fetch_sub(1, std::memory_order_acq_rel) == 1) emit stopped();
     }
 #endif
 
     for (auto&& task : imageTaskList)
     {
         pool.start([=]() {
-            ac::util::Defer defer([this]() { if (dptr->total.fetch_sub(1, std::memory_order_relaxed) == 1) emit stopped(); });
+            ac::util::Defer defer([this]() { if (dptr->total.fetch_sub(1, std::memory_order_acq_rel) == 1) emit stopped(); });
             if (!dptr->stopFlag.load(std::memory_order_relaxed))
             {
                 auto src = ac::core::imread(task->path.input.toLocal8Bit(), ac::core::IMREAD_UNCHANGED);

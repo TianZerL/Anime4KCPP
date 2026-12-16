@@ -5,6 +5,10 @@
 #   include <ppl.h>
 #elif defined(AC_DEP_PARALLEL_OPENMP)
 #else
+#   include <atomic>
+#   include <condition_variable>
+#   include <mutex>
+
 #   include "AC/Util/ThreadPool.hpp"
 
 namespace ac::util::detail
@@ -53,17 +57,29 @@ inline void ac::util::parallelFor(const IndexType first, const IndexType last, F
             auto blocks = range / workers;
             auto remain = range % workers;
 
-            std::vector<std::future<void>> tasks{};
-            tasks.reserve(workers);
+            std::atomic_size_t remaining{ workers };
+            bool done = false;
+            std::mutex mtx{};
+            std::condition_variable cv{};
 
             for (std::size_t i = 0; i < workers; i++)
             {
                 auto begin = first + static_cast<IndexType>(i * blocks + (i < remain ? i : remain));
                 auto end = begin + static_cast<IndexType>(blocks + (i < remain ? 1 : 0));
-                tasks.emplace_back(pool.exec([&](const IndexType startIdx, const IndexType endIdx) { for (IndexType idx = startIdx; idx < endIdx; idx++) func(idx); }, begin, end));
+                pool.exec([&, begin, end]()
+                {
+                    for (IndexType idx = begin; idx < end; idx++) func(idx);
+                    if (remaining.fetch_sub(1, std::memory_order_acq_rel) == 1)
+                    {
+                        const std::lock_guard lock{ mtx };
+                        done = true;
+                        cv.notify_one();
+                    }
+                });
             }
 
-            for (auto&& task : tasks) task.wait();
+            std::unique_lock lock{ mtx };
+            cv.wait(lock, [&] { return done; });
         }
         else for (IndexType i = first; i < last; i++) func(i);
     }
