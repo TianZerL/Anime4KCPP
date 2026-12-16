@@ -28,7 +28,6 @@ jobs:
           install: >-
             git
             mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-libgomp
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-qt6-base
@@ -104,7 +103,7 @@ jobs:
       - name: zip gui files
         run: |
           cp ./ffmpeg_dll/* ./release/gui/
-          msys2 -c 'cd release/gui && windeployqt --release --compiler-runtime ac_gui.exe && cp /ucrt64/bin/libgomp-1.dll .'
+          msys2 -c 'cd release/gui && windeployqt --release --compiler-runtime ac_gui.exe'
           cd ./release/gui/
           7z a -tzip ../Anime4KCPP-GUI-${{ github.ref_name }}-windows-x64-gnu.zip *
 
