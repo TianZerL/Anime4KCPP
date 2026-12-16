@@ -39,7 +39,7 @@ configure_file(
     ${GUI_BINARY_DIR}/resources/qresource.qrc @ONLY
 )
 
-if (WIN32)
+if (CMAKE_SYSTEM_NAME STREQUAL "Windows")
     file(WRITE "${GUI_BINARY_DIR}/resources/resource.rc" "IDI_ICON1               ICON    \"${TOP_DIR}/images/Logo.ico\"")
 endif()
 

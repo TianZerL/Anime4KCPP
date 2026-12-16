@@ -1,4 +1,4 @@
-name: windows-msvc-build
+name: build-windows-msvc
 on:
   push:
     branches:
@@ -18,7 +18,7 @@ on:
           - arm64
 
 jobs:
-  windows-build-x64:
+  build-windows-x64-msvc:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'x64' }}
     runs-on: windows-latest
     permissions:
@@ -130,13 +130,13 @@ jobs:
       - name: upload zips
         uses: actions/upload-artifact@v7
         with:
-          name: windows-release-x64
+          name: build-windows-x64-msvc
           path: release/*.zip
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
-  windows-build-x86:
+  build-windows-x86-msvc:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'x86' }}
     runs-on: windows-latest
     permissions:
@@ -248,13 +248,13 @@ jobs:
       - name: upload zips
         uses: actions/upload-artifact@v7
         with:
-          name: windows-release-x86
+          name: build-windows-x86-msvc
           path: release/*.zip
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
-  windows-build-arm64:
+  build-windows-arm64-msvc:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'arm64' }}
     runs-on: windows-11-arm
     permissions:
@@ -365,14 +365,14 @@ jobs:
       - name: upload zips
         uses: actions/upload-artifact@v7
         with:
-          name: windows-release-arm64
+          name: build-windows-arm64-msvc
           path: release/*.zip
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
   windows-release:
-    needs: [windows-build-x64, windows-build-x86, windows-build-arm64]
+    needs: [build-windows-x64-msvc, build-windows-x86-msvc, build-windows-arm64-msvc]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:

@@ -1,5 +1,5 @@
 # Workaround for non Visual Studio generator for x86 build.
-if(WIN32 AND BUILD_ARCH_32BIT AND NOT CMAKE_GENERATOR MATCHES "Visual Studio")
+if((CMAKE_SYSTEM_NAME STREQUAL "Windows") AND BUILD_ARCH_32BIT AND NOT (CMAKE_GENERATOR MATCHES "Visual Studio"))
     string(APPEND CMAKE_CUDA_FLAGS " -m32")
 endif()
 
@@ -68,7 +68,7 @@ if(NOT TARGET dep::cuda)
         target_link_options(dep_cuda INTERFACE LINKER:/NODEFAULTLIB:LIBCMT)
     endif()
     # nvcc on Windows always uses cl.exe as the host compiler.
-    if(WIN32 AND CMAKE_CUDA_COMPILER_ID MATCHES "NVIDIA")
+    if((CMAKE_SYSTEM_NAME STREQUAL "Windows") AND CMAKE_CUDA_COMPILER_ID MATCHES "NVIDIA")
         # CUDA 12.9 and newer with MSVC host requires the conforming preprocessor for CCCL headers.
         if(CMAKE_CUDA_COMPILER_VERSION VERSION_GREATER_EQUAL 12.9)
             target_compile_options(dep_cuda INTERFACE $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:preprocessor>)

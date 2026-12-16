@@ -1,0 +1,370 @@
+name: build-windows-clang
+on:
+  push:
+    branches:
+      - 'ci-win-*'
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: 'Which targets to build'
+        type: choice
+        default: all
+        options:
+          - all
+          - x64
+          - x86
+          - arm64
+
+jobs:
+  build-windows-x64-clang:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'x64' }}
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: setup CUDA toolkit
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: '12.9.1'
+          method: 'network'
+          sub-packages: '["nvcc","cudart"]'
+
+      - name: setup Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+
+      - name: setup ffmpeg libraries
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip" -OutFile "ffmpeg.zip"
+          7z x ffmpeg.zip
+          mv ffmpeg-master-latest-win64-gpl-shared ffmpeg
+          mkdir ffmpeg_dll
+          @('avcodec','avformat','avutil','swscale','swresample') | ForEach-Object { cp "./ffmpeg/bin/$_*.dll" ./ffmpeg_dll/ }
+
+      - name: checkout Anime4KCPP repository
+        uses: actions/checkout@v7
+        with:
+          path: Anime4KCPP
+
+      - name: setup release dirs
+        run: |
+          mkdir release
+          cd release
+          mkdir cli, gui, filter_avs_vs, filter_ds, benchmark
+
+      - name: setup msvc dev
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
+          toolset: '14.44'
+
+      - name: build x64
+        run: |
+          cd Anime4KCPP
+          mkdir build_clang_x64
+          cd build_clang_x64
+          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang -DCMAKE_CUDA_COMPILER=nvcc -DCMAKE_CUDA_HOST_COMPILER=cl -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
+          cmake --build . -j 4
+          cd ./bin/
+          cp ./ac_cli.exe ../../../release/cli/
+          cp ./ac_gui.exe ../../../release/gui/
+          cp ./ac_filter_avs_vs.dll ../../../release/filter_avs_vs
+          cp ./ac_filter_ds.dll ../../../release/filter_ds
+          cp ./ac_benchmark.exe ../../../release/benchmark
+
+      - name: run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build_clang_x64
+          ctest --output-on-failure
+
+      - name: warn if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: Write-Host "::warning::[${{ github.job }}] Unit tests failed"
+
+      - name: run benchmark
+        id: benchmark
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build_clang_x64/bin
+          ./ac_benchmark.exe
+
+      - name: warn if benchmark failed
+        if: steps.benchmark.outcome == 'failure'
+        run: Write-Host "::warning::[${{ github.job }}] Benchmark failed"
+
+      - name: zip cli files
+        run: |
+          cp ./ffmpeg_dll/* ./release/cli/
+          cd ./release/cli/
+          7z a -tzip ../Anime4KCPP-CLI-${{ github.ref_name }}-windows-x64-clang.zip *
+
+      - name: zip gui files
+        run: |
+          cp ./ffmpeg_dll/* ./release/gui/
+          cd ./release/gui/
+          windeployqt --release ac_gui.exe
+          7z a -tzip ../Anime4KCPP-GUI-${{ github.ref_name }}-windows-x64-clang.zip *
+
+      - name: zip filter avs_vs files
+        run: |
+          cd ./release/filter_avs_vs/
+          7z a -tzip ../Anime4KCPP-Filter-AVS-VS-${{ github.ref_name }}-windows-x64-clang.zip *
+
+      - name: zip filter ds files
+        run: |
+          cd ./release/filter_ds/
+          7z a -tzip ../Anime4KCPP-Filter-DS-${{ github.ref_name }}-windows-x64-clang.zip *
+
+      - name: zip benchmark files
+        run: |
+          cd ./release/benchmark/
+          7z a -tzip ../Anime4KCPP-Benchmark-${{ github.ref_name }}-windows-x64-clang.zip *
+
+      - name: upload zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-windows-x64-clang
+          path: release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  build-windows-x86-clang:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'x86' }}
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: setup CUDA toolkit
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: '11.8.0'
+          method: 'network'
+          sub-packages: '["nvcc","cudart","thrust"]'
+
+      - name: setup Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '5.15.*'
+          target: 'desktop'
+          arch: 'win32_msvc2019'
+
+      - name: setup ffmpeg libraries
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/defisym/FFmpeg-Builds-Win32/releases/download/latest/ffmpeg-master-latest-win32-gpl-shared.zip" -OutFile "ffmpeg.zip"
+          7z x ffmpeg.zip
+          mv ffmpeg-master-latest-win32-gpl-shared ffmpeg
+          mkdir ffmpeg_dll
+          @('avcodec','avformat','avutil','swscale','swresample') | ForEach-Object { cp "./ffmpeg/bin/$_*.dll" ./ffmpeg_dll/ }
+
+      - name: checkout Anime4KCPP repository
+        uses: actions/checkout@v7
+        with:
+          path: Anime4KCPP
+
+      - name: setup release dirs
+        run: |
+          mkdir release
+          cd release
+          mkdir cli, gui, filter_avs_vs, filter_ds, benchmark
+
+      - name: setup msvc dev
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: amd64_x86
+          toolset: '14.29'
+
+      - name: build x86
+        run: |
+          cd Anime4KCPP
+          mkdir build_clang_x86
+          cd build_clang_x86
+          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER_TARGET=i686-pc-windows-msvc -DCMAKE_C_COMPILER_TARGET=i686-pc-windows-msvc -DCMAKE_CUDA_COMPILER=nvcc -DCMAKE_CUDA_HOST_COMPILER=cl -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
+          cmake --build . -j 4
+          cd ./bin/
+          cp ./ac_cli.exe ../../../release/cli/
+          cp ./ac_gui.exe ../../../release/gui/
+          cp ./ac_filter_avs_vs.dll ../../../release/filter_avs_vs
+          cp ./ac_filter_ds.dll ../../../release/filter_ds
+          cp ./ac_benchmark.exe ../../../release/benchmark
+
+      - name: run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build_clang_x86
+          ctest --output-on-failure
+
+      - name: warn if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: Write-Host "::warning::[${{ github.job }}] Unit tests failed"
+
+      - name: run benchmark
+        id: benchmark
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build_clang_x86/bin
+          ./ac_benchmark.exe
+
+      - name: warn if benchmark failed
+        if: steps.benchmark.outcome == 'failure'
+        run: Write-Host "::warning::[${{ github.job }}] Benchmark failed"
+
+      - name: zip cli files
+        run: |
+          cp ./ffmpeg_dll/* ./release/cli/
+          cd ./release/cli/
+          7z a -tzip ../Anime4KCPP-CLI-${{ github.ref_name }}-windows-x86-clang.zip *
+
+      - name: zip gui files
+        run: |
+          cp ./ffmpeg_dll/* ./release/gui/
+          cd ./release/gui/
+          windeployqt --release ac_gui.exe
+          7z a -tzip ../Anime4KCPP-GUI-${{ github.ref_name }}-windows-x86-clang.zip *
+
+      - name: zip filter avs_vs files
+        run: |
+          cd ./release/filter_avs_vs/
+          7z a -tzip ../Anime4KCPP-Filter-AVS-VS-${{ github.ref_name }}-windows-x86-clang.zip *
+
+      - name: zip filter ds files
+        run: |
+          cd ./release/filter_ds/
+          7z a -tzip ../Anime4KCPP-Filter-DS-${{ github.ref_name }}-windows-x86-clang.zip *
+
+      - name: zip benchmark files
+        run: |
+          cd ./release/benchmark/
+          7z a -tzip ../Anime4KCPP-Benchmark-${{ github.ref_name }}-windows-x86-clang.zip *
+
+      - name: upload zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-windows-x86-clang
+          path: release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  build-windows-arm64-clang:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'arm64' }}
+    runs-on: windows-11-arm
+    permissions:
+      contents: read
+    steps:
+      - name: setup CUDA toolkit
+        uses: vhrabar/cuda-toolkit@temp
+        with:
+          cuda: '13.5.1'
+          method: 'network'
+          sub-packages: '["nvcc","nvvm","crt","nvptxcompiler","cudart","cccl"]'
+
+      - name: setup Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.12.*'
+          target: 'desktop'
+          arch: 'win64_msvc2022_arm64'
+
+      - name: setup ffmpeg libraries
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-winarm64-gpl-shared.zip" -OutFile "ffmpeg.zip"
+          7z x ffmpeg.zip
+          mv ffmpeg-master-latest-winarm64-gpl-shared ffmpeg
+          mkdir ffmpeg_dll
+          @('avcodec','avformat','avutil','swscale','swresample') | ForEach-Object { cp "./ffmpeg/bin/$_*.dll" ./ffmpeg_dll/ }
+
+      - name: checkout Anime4KCPP repository
+        uses: actions/checkout@v7
+        with:
+          path: Anime4KCPP
+
+      - name: setup release dirs
+        run: |
+          mkdir release
+          cd release
+          mkdir cli, gui, filter_avs_vs, filter_ds, benchmark
+
+      - name: setup msvc dev
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: arm64
+
+      - name: build arm64
+        run: |
+          cd Anime4KCPP
+          mkdir build_clang_arm64
+          cd build_clang_arm64
+          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER_TARGET=aarch64-pc-windows-msvc -DCMAKE_C_COMPILER_TARGET=aarch64-pc-windows-msvc -DCMAKE_CUDA_COMPILER=nvcc -DCMAKE_CUDA_HOST_COMPILER=cl -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
+          cmake --build . -j 4
+          cd ./bin/
+          cp ./ac_cli.exe ../../../release/cli/
+          cp ./ac_gui.exe ../../../release/gui/
+          cp ./ac_filter_avs_vs.dll ../../../release/filter_avs_vs
+          cp ./ac_filter_ds.dll ../../../release/filter_ds
+          cp ./ac_benchmark.exe ../../../release/benchmark
+
+      - name: run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build_clang_arm64
+          ctest --output-on-failure
+
+      - name: warn if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: Write-Host "::warning::[${{ github.job }}] Unit tests failed"
+
+      - name: run benchmark
+        id: benchmark
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build_clang_arm64/bin
+          ./ac_benchmark.exe
+
+      - name: warn if benchmark failed
+        if: steps.benchmark.outcome == 'failure'
+        run: Write-Host "::warning::[${{ github.job }}] Benchmark failed"
+
+      - name: zip cli files
+        run: |
+          cp ./ffmpeg_dll/* ./release/cli/
+          cd ./release/cli/
+          7z a -tzip ../Anime4KCPP-CLI-${{ github.ref_name }}-windows-arm64-clang.zip *
+
+      - name: zip gui files
+        run: |
+          cp ./ffmpeg_dll/* ./release/gui/
+          cd ./release/gui/
+          windeployqt --release ac_gui.exe
+          7z a -tzip ../Anime4KCPP-GUI-${{ github.ref_name }}-windows-arm64-clang.zip *
+
+      - name: zip filter avs_vs files
+        run: |
+          cd ./release/filter_avs_vs/
+          7z a -tzip ../Anime4KCPP-Filter-AVS-VS-${{ github.ref_name }}-windows-arm64-clang.zip *
+
+      - name: zip filter ds files
+        run: |
+          cd ./release/filter_ds/
+          7z a -tzip ../Anime4KCPP-Filter-DS-${{ github.ref_name }}-windows-arm64-clang.zip *
+
+      - name: zip benchmark files
+        run: |
+          cd ./release/benchmark/
+          7z a -tzip ../Anime4KCPP-Benchmark-${{ github.ref_name }}-windows-arm64-clang.zip *
+
+      - name: upload zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-windows-arm64-clang
+          path: release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
