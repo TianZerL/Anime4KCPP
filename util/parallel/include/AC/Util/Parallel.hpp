@@ -6,6 +6,22 @@
 #elif defined(AC_DEP_PARALLEL_OPENMP)
 #else
 #   include "AC/Util/ThreadPool.hpp"
+
+namespace ac::util::detail
+{
+    inline std::size_t parallelThreads() noexcept
+    {
+        static const std::size_t threads = ThreadPool::hardwareThreads();
+        return threads;
+    }
+
+    inline ThreadPool& parallelPool()
+    {
+        static ThreadPool pool{ parallelThreads() };
+        return pool;
+    }
+}
+
 #endif
 
 namespace ac::util
@@ -23,34 +39,29 @@ inline void ac::util::parallelFor(const IndexType first, const IndexType last, F
 #   pragma omp parallel for schedule(guided)
     for (IndexType i = first; i < last; i++) func(i);
 #else
-    static const std::size_t threads = ThreadPool::hardwareThreads();
-    auto range = last - first;
-    if (range > 0)
+    if (last > first)
     {
+        auto threads = ac::util::detail::parallelThreads();
+        auto range = static_cast<std::size_t>(last - first);
+
         if (threads > 1 && range > 1)
         {
-            static ThreadPool pool{ threads + 1 };
+            auto& pool = ac::util::detail::parallelPool();
 
-            auto blocks = range / threads;
-            auto remain = range % threads;
+            auto workers = threads < range ? threads : range;
+
+            auto blocks = range / workers;
+            auto remain = range % workers;
 
             std::vector<std::future<void>> tasks{};
-            tasks.reserve(static_cast<decltype(tasks.size())>(threads + remain));
+            tasks.reserve(workers);
 
-            IndexType i = first;
-            if (blocks)
-                while (i < (last - remain))
-                {
-                    auto next = i + static_cast<IndexType>(blocks);
-                    tasks.emplace_back(pool.exec([&](const IndexType startIdx, const IndexType endIdx) { for (IndexType idx = startIdx; idx < endIdx; idx++) func(idx); }, i, next));
-                    i = next;
-                }
-            if (remain)
-                while (i < last)
-                {
-                    tasks.emplace_back(pool.exec(func, i));
-                    i++;
-                }
+            for (std::size_t i = 0; i < workers; i++)
+            {
+                auto begin = first + static_cast<IndexType>(i * blocks + (i < remain ? i : remain));
+                auto end = begin + static_cast<IndexType>(blocks + (i < remain ? 1 : 0));
+                tasks.emplace_back(pool.exec([&](const IndexType startIdx, const IndexType endIdx) { for (IndexType idx = startIdx; idx < endIdx; idx++) func(idx); }, begin, end));
+            }
 
             for (auto&& task : tasks) task.wait();
         }

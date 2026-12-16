@@ -28,6 +28,7 @@ jobs:
           install: >-
             git
             mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-libgomp
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-qt6-base
@@ -63,6 +64,8 @@ jobs:
           cmake -G Ninja .. -DAC_ENABLE_STATIC_CRT=OFF
           cmake --build . --target ac_gui -j 4
           cd ./bin/
+          strip --strip-all ac_*.exe
+          strip --strip-unneeded libac_filter_*.dll
           cp ./ac_cli.exe ../../../release/cli/
           cp ./ac_gui.exe ../../../release/gui/
           cp ./libac_filter_avs_vs.dll ../../../release/filter_avs_vs
@@ -101,7 +104,7 @@ jobs:
       - name: zip gui files
         run: |
           cp ./ffmpeg_dll/* ./release/gui/
-          msys2 -c 'cd release/gui && windeployqt --release --compiler-runtime ac_gui.exe'
+          msys2 -c 'cd release/gui && windeployqt --release --compiler-runtime ac_gui.exe && cp /ucrt64/bin/libgomp-1.dll .'
           cd ./release/gui/
           7z a -tzip ../Anime4KCPP-GUI-${{ github.ref_name }}-windows-x64-gnu.zip *
 
