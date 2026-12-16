@@ -20,12 +20,18 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: setup Qt
-        uses: jurplel/install-qt-action@v4
+      - name: setup MSYS2
+        uses: msys2/setup-msys2@v2
         with:
-          version: '6.8.*'
-          target: 'desktop'
-          arch: 'win64_mingw'
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-tools
 
       - name: setup ffmpeg libraries
         run: |
@@ -47,12 +53,15 @@ jobs:
           mkdir cli, gui, filter_avs_vs, filter_ds, benchmark
 
       - name: build x64
+        shell: msys2 {0}
         run: |
           cd Anime4KCPP
           mkdir build_gnu_x64
           cd build_gnu_x64
           cmake -G Ninja .. -DCMAKE_CXX_COMPILER=g++ -DCMAKE_C_COMPILER=gcc -DAC_ENABLE_STATIC_CRT=ON -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON -DAC_FETCH_OPENCL=ON -DAC_PATH_FFMPEG='../../ffmpeg'
-          cmake --build . -j 4
+          cmake --build . --target ac_cli ac_test_core ac_filter_avs_vs ac_filter_ds ac_benchmark -j 4
+          cmake -G Ninja .. -DAC_ENABLE_STATIC_CRT=OFF
+          cmake --build . --target ac_gui -j 4
           cd ./bin/
           cp ./ac_cli.exe ../../../release/cli/
           cp ./ac_gui.exe ../../../release/gui/
@@ -63,6 +72,7 @@ jobs:
       - name: run tests
         id: tests
         continue-on-error: true
+        shell: msys2 {0}
         run: |
           cd Anime4KCPP/build_gnu_x64
           ctest --output-on-failure
@@ -91,8 +101,8 @@ jobs:
       - name: zip gui files
         run: |
           cp ./ffmpeg_dll/* ./release/gui/
+          msys2 -c 'cd release/gui && windeployqt --release --compiler-runtime ac_gui.exe'
           cd ./release/gui/
-          windeployqt --release ac_gui.exe
           7z a -tzip ../Anime4KCPP-GUI-${{ github.ref_name }}-windows-x64-gnu.zip *
 
       - name: zip filter avs_vs files
