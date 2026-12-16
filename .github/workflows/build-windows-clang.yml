@@ -38,7 +38,7 @@ jobs:
 
       - name: setup ffmpeg libraries
         run: |
-          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip" -OutFile "ffmpeg.zip"
+          Invoke-WebRequest -Uri "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip" -OutFile "ffmpeg.zip"
           7z x ffmpeg.zip
           mv ffmpeg-master-latest-win64-gpl-shared ffmpeg
           mkdir ffmpeg_dll
@@ -274,7 +274,7 @@ jobs:
 
       - name: setup ffmpeg libraries
         run: |
-          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-winarm64-gpl-shared.zip" -OutFile "ffmpeg.zip"
+          Invoke-WebRequest -Uri "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-winarm64-gpl-shared.zip" -OutFile "ffmpeg.zip"
           7z x ffmpeg.zip
           mv ffmpeg-master-latest-winarm64-gpl-shared ffmpeg
           mkdir ffmpeg_dll
