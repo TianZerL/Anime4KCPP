@@ -40,19 +40,19 @@ jobs:
           (github.event.inputs.ubuntu_version != '' && github.event.inputs.ubuntu_version != 'all')
           && format('["{0}"]', github.event.inputs.ubuntu_version)
           || '["22.04", "24.04", "26.04"]'
-        ) }}
+          ) }}
 
         arch: ${{ fromJSON(
           (github.event.inputs.targets != '' && github.event.inputs.targets != 'all')
           && format('["{0}"]', github.event.inputs.targets)
           || '["x86_64", "aarch64"]'
-        ) }}
+          ) }}
 
         toolchain: ${{ fromJSON(
           (github.event.inputs.toolchain != '' && github.event.inputs.toolchain != 'all')
           && format('["{0}"]', github.event.inputs.toolchain)
           || '["gnu", "clang"]'
-        ) }}
+          ) }}
 
         include:
           - arch: x86_64
