@@ -63,14 +63,9 @@ jobs:
           - toolchain: gnu
             cc: gcc
             cxx: g++
-            cuda_host: g++
           - toolchain: clang
             cc: clang
             cxx: clang++
-            cuda_host: clang++
-
-          - ubuntu_version: '26.04'
-            cuda_host: g++-14
 
     runs-on: ubuntu-${{ matrix.ubuntu_version }}${{ matrix.runner_suffix }}
     permissions:
@@ -79,7 +74,7 @@ jobs:
       - name: setup CUDA toolkit
         uses: Jimver/cuda-toolkit@v0.2.36
         with:
-          cuda: '12.9.1'
+          cuda: ${{ matrix.ubuntu_version == '26.04' && '13.3.1' || '12.9.1' }}
           method: 'network'
           sub-packages: '["nvcc","cudart"]'
           log-file-suffix: '${{ matrix.ubuntu_version }}-${{ matrix.arch }}-${{ matrix.toolchain }}.txt'
@@ -90,12 +85,7 @@ jobs:
           sudo apt install -y \
             ocl-icd-opencl-dev opencl-clhpp-headers \
             pkg-config libavcodec-dev libavformat-dev libavutil-dev libswscale-dev \
-            qt6-base-dev qt6-tools-dev qt6-l10n-tools
-
-      - name: setup CUDA host compiler
-        if: ${{ matrix.ubuntu_version == '26.04' }}
-        run: |
-          sudo apt install -y g++-14
+            qt6-base-dev qt6-tools-dev qt6-l10n-tools qt6-tools-dev-tools
 
       - name: checkout Anime4KCPP repository
         uses: actions/checkout@v7
@@ -106,14 +96,14 @@ jobs:
         run: |
           mkdir release
           cd release
-          mkdir cli, gui, filter_avs_vs, benchmark
+          mkdir cli gui filter_avs_vs benchmark
 
       - name: build
         run: |
           cd Anime4KCPP
           mkdir build
           cd build
-          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CUDA_COMPILER=nvcc -DCMAKE_CUDA_HOST_COMPILER=${{ matrix.cuda_host }} -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON
+          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CUDA_COMPILER=nvcc -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON
           cmake --build . -j 4
           cd ./bin/
           cp ./ac_cli ../../../release/cli/
