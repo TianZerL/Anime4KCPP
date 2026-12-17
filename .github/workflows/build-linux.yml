@@ -1,0 +1,173 @@
+name: build-linux
+on:
+  push:
+    branches:
+      - 'ci-linux-*'
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: 'Which targets to build'
+        type: choice
+        default: all
+        options:
+          - all
+          - x86_64
+          - aarch64
+      ubuntu_version:
+        description: 'Ubuntu version'
+        type: choice
+        default: all
+        options:
+          - all
+          - '22.04'
+          - '24.04'
+          - '26.04'
+      toolchain:
+        description: 'Toolchain'
+        type: choice
+        default: all
+        options:
+          - all
+          - 'gnu'
+          - 'clang'
+
+jobs:
+  build-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu_version: ${{ fromJSON(
+          (github.event.inputs.ubuntu_version != '' && github.event.inputs.ubuntu_version != 'all')
+          && format('["{0}"]', github.event.inputs.ubuntu_version)
+          || '["22.04", "24.04", "26.04"]'
+        ) }}
+
+        arch: ${{ fromJSON(
+          (github.event.inputs.targets != '' && github.event.inputs.targets != 'all')
+          && format('["{0}"]', github.event.inputs.targets)
+          || '["x86_64", "aarch64"]'
+        ) }}
+
+        toolchain: ${{ fromJSON(
+          (github.event.inputs.toolchain != '' && github.event.inputs.toolchain != 'all')
+          && format('["{0}"]', github.event.inputs.toolchain)
+          || '["gnu", "clang"]'
+        ) }}
+
+        include:
+          - arch: x86_64
+            runner_suffix: ''
+          - arch: aarch64
+            runner_suffix: '-arm'
+
+          - toolchain: gnu
+            cc: gcc
+            cxx: g++
+            cuda_host: g++
+          - toolchain: clang
+            cc: clang
+            cxx: clang++
+            cuda_host: clang++
+
+          - ubuntu_version: '26.04'
+            cuda_host: g++-14
+
+    runs-on: ubuntu-${{ matrix.ubuntu_version }}${{ matrix.runner_suffix }}
+    permissions:
+      contents: read
+    steps:
+      - name: setup CUDA toolkit
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: '12.9.1'
+          method: 'network'
+          sub-packages: '["nvcc","cudart"]'
+          log-file-suffix: '${{ matrix.ubuntu_version }}-${{ matrix.arch }}-${{ matrix.toolchain }}.txt'
+
+      - name: setup dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y \
+            ocl-icd-opencl-dev opencl-clhpp-headers \
+            pkg-config libavcodec-dev libavformat-dev libavutil-dev libswscale-dev \
+            qt6-base-dev qt6-tools-dev qt6-l10n-tools
+
+      - name: setup CUDA host compiler
+        if: ${{ matrix.ubuntu_version == '26.04' }}
+        run: |
+          sudo apt install -y g++-14
+
+      - name: checkout Anime4KCPP repository
+        uses: actions/checkout@v7
+        with:
+          path: Anime4KCPP
+
+      - name: setup release dirs
+        run: |
+          mkdir release
+          cd release
+          mkdir cli, gui, filter_avs_vs, benchmark
+
+      - name: build
+        run: |
+          cd Anime4KCPP
+          mkdir build
+          cd build
+          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CUDA_COMPILER=nvcc -DCMAKE_CUDA_HOST_COMPILER=${{ matrix.cuda_host }} -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON
+          cmake --build . -j 4
+          cd ./bin/
+          cp ./ac_cli ../../../release/cli/
+          cp ./ac_gui ../../../release/gui/
+          cp ./libac_filter_avs_vs.so ../../../release/filter_avs_vs
+          cp ./ac_benchmark ../../../release/benchmark
+
+      - name: run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build
+          ctest --output-on-failure
+
+      - name: warn if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Unit tests failed"
+
+      - name: run benchmark
+        id: benchmark
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build/bin
+          ./ac_benchmark
+
+      - name: warn if benchmark failed
+        if: steps.benchmark.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Benchmark failed"
+
+      - name: zip cli files
+        run: |
+          cd ./release/cli/
+          zip -r ../Anime4KCPP-CLI-${{ github.ref_name }}-ubuntu-${{ matrix.ubuntu_version }}-${{ matrix.arch }}-${{ matrix.toolchain }}.zip *
+
+      - name: zip gui files
+        run: |
+          cd ./release/gui/
+          zip -r ../Anime4KCPP-GUI-${{ github.ref_name }}-ubuntu-${{ matrix.ubuntu_version }}-${{ matrix.arch }}-${{ matrix.toolchain }}.zip *
+
+      - name: zip filter avs_vs files
+        run: |
+          cd ./release/filter_avs_vs/
+          zip -r ../Anime4KCPP-Filter-AVS-VS-${{ github.ref_name }}-ubuntu-${{ matrix.ubuntu_version }}-${{ matrix.arch }}-${{ matrix.toolchain }}.zip *
+
+      - name: zip benchmark files
+        run: |
+          cd ./release/benchmark/
+          zip -r ../Anime4KCPP-Benchmark-${{ github.ref_name }}-ubuntu-${{ matrix.ubuntu_version }}-${{ matrix.arch }}-${{ matrix.toolchain }}.zip *
+
+      - name: upload zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-ubuntu-${{ matrix.ubuntu_version }}-${{ matrix.arch }}-${{ matrix.toolchain }}
+          path: release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
