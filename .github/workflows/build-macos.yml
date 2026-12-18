@@ -1,0 +1,140 @@
+name: build-macos
+on:
+  push:
+    branches:
+      - 'ci-macos-*'
+  workflow_dispatch:
+    inputs:
+      macos_version:
+        description: 'Which version of macos to use'
+        type: choice
+        default: all
+        options:
+          - all
+          - '26'
+          - '27'
+      arch:
+        description: 'Which arch to build'
+        type: choice
+        default: all
+        options:
+          - all
+          - x86_64
+          - aarch64
+
+jobs:
+  build-macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        macos_version: ${{ fromJSON(
+          (github.event.inputs.macos_version != '' && github.event.inputs.macos_version != 'all')
+          && format('["{0}"]', github.event.inputs.macos_version)
+          || '["26", "27"]'
+          ) }}
+
+        arch: ${{ fromJSON(
+          (github.event.inputs.arch != '' && github.event.inputs.arch != 'all')
+          && format('["{0}"]', github.event.inputs.arch)
+          || '["x86_64", "aarch64"]'
+          ) }}
+
+        include:
+          - arch: x86_64
+            runner_suffix: '-intel'
+          - arch: aarch64
+            runner_suffix: ''
+
+          - macos_version: '26'
+            runner_prefix: 'macos-'
+          - macos_version: '27'
+            runner_prefix: 'xcode-'
+
+        exclude:
+          - macos_version: '27'
+            arch: x86_64
+
+    runs-on: ${{ matrix.runner_prefix }}${{ matrix.macos_version }}${{ matrix.runner_suffix }}
+    permissions:
+      contents: read
+    steps:
+      - name: setup dependencies
+        run: |
+          brew install pkgconf ffmpeg qt opencl-headers opencl-clhpp-headers
+          brew link --force opencl-headers opencl-clhpp-headers
+
+      - name: checkout Anime4KCPP repository
+        uses: actions/checkout@v7
+        with:
+          path: Anime4KCPP
+
+      - name: setup release dirs
+        run: |
+          mkdir release
+          cd release
+          mkdir cli gui filter_avs_vs benchmark
+
+      - name: build
+        run: |
+          cd Anime4KCPP
+          mkdir build
+          cd build
+          cmake -G Ninja .. -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON
+          cmake --build . -j 4
+          cd ./bin/
+          cp ./ac_cli ../../../release/cli/
+          cp -R ./ac_gui.app ../../../release/gui/
+          cp ./libac_filter_avs_vs.so ../../../release/filter_avs_vs
+          cp ./ac_benchmark ../../../release/benchmark
+
+      - name: run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build
+          ctest --output-on-failure
+
+      - name: warn if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Unit tests failed"
+
+      - name: run benchmark
+        id: benchmark
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build/bin
+          ./ac_benchmark
+
+      - name: warn if benchmark failed
+        if: steps.benchmark.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Benchmark failed"
+
+      - name: zip cli files
+        run: |
+          cd ./release/cli/
+          zip -r ../Anime4KCPP-CLI-${{ github.ref_name }}-macos-${{ matrix.macos_version }}-${{ matrix.arch }}-clang.zip *
+
+      - name: zip gui files
+        run: |
+          cd ./release/gui/
+          macdeployqt ./ac_gui.app
+          zip -r ../Anime4KCPP-GUI-${{ github.ref_name }}-macos-${{ matrix.macos_version }}-${{ matrix.arch }}-clang.zip *
+
+      - name: zip filter avs_vs files
+        run: |
+          cd ./release/filter_avs_vs/
+          zip -r ../Anime4KCPP-Filter-AVS-VS-${{ github.ref_name }}-macos-${{ matrix.macos_version }}-${{ matrix.arch }}-clang.zip *
+
+      - name: zip benchmark files
+        run: |
+          cd ./release/benchmark/
+          zip -r ../Anime4KCPP-Benchmark-${{ github.ref_name }}-macos-${{ matrix.macos_version }}-${{ matrix.arch }}-clang.zip *
+
+      - name: upload zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-macos-${{ matrix.macos_version }}-${{ matrix.arch }}-clang
+          path: release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7

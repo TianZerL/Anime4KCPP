@@ -28,8 +28,8 @@ on:
         default: all
         options:
           - all
-          - 'gnu'
-          - 'clang'
+          - gnu
+          - clang
 
 jobs:
   build-ubuntu:
