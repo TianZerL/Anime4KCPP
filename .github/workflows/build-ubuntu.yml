@@ -1,20 +1,12 @@
-name: build-linux
+name: build-ubuntu
 on:
   push:
     branches:
       - 'ci-linux-*'
   workflow_dispatch:
     inputs:
-      targets:
-        description: 'Which targets to build'
-        type: choice
-        default: all
-        options:
-          - all
-          - x86_64
-          - aarch64
       ubuntu_version:
-        description: 'Ubuntu version'
+        description: 'Which version of ubuntu to use'
         type: choice
         default: all
         options:
@@ -22,8 +14,16 @@ on:
           - '22.04'
           - '24.04'
           - '26.04'
+      arch:
+        description: 'Which arch to build'
+        type: choice
+        default: all
+        options:
+          - all
+          - x86_64
+          - aarch64
       toolchain:
-        description: 'Toolchain'
+        description: 'Which toolchain to use'
         type: choice
         default: all
         options:
@@ -32,7 +32,7 @@ on:
           - 'clang'
 
 jobs:
-  build-linux:
+  build-ubuntu:
     strategy:
       fail-fast: false
       matrix:
@@ -43,8 +43,8 @@ jobs:
           ) }}
 
         arch: ${{ fromJSON(
-          (github.event.inputs.targets != '' && github.event.inputs.targets != 'all')
-          && format('["{0}"]', github.event.inputs.targets)
+          (github.event.inputs.arch != '' && github.event.inputs.arch != 'all')
+          && format('["{0}"]', github.event.inputs.arch)
           || '["x86_64", "aarch64"]'
           ) }}
 
@@ -67,22 +67,23 @@ jobs:
             cc: clang
             cxx: clang++
 
+          - ubuntu_version: '22.04'
+            cuda_host: g++-11
+          - ubuntu_version: '24.04'
+            cuda_host: g++-12
+          - ubuntu_version: '26.04'
+            cuda_host: g++-13
+
     runs-on: ubuntu-${{ matrix.ubuntu_version }}${{ matrix.runner_suffix }}
     permissions:
       contents: read
     steps:
-      - name: setup CUDA toolkit
-        uses: Jimver/cuda-toolkit@v0.2.36
-        with:
-          cuda: ${{ matrix.ubuntu_version == '26.04' && '13.3.1' || '12.9.1' }}
-          method: 'network'
-          sub-packages: '["nvcc","cudart"]'
-          log-file-suffix: '${{ matrix.ubuntu_version }}-${{ matrix.arch }}-${{ matrix.toolchain }}.txt'
-
       - name: setup dependencies
         run: |
           sudo apt update
-          sudo apt install -y \
+          sudo apt install -y --no-install-recommends \
+            dpkg-dev \
+            nvidia-cuda-toolkit \
             ocl-icd-opencl-dev opencl-clhpp-headers \
             pkg-config libavcodec-dev libavformat-dev libavutil-dev libswscale-dev \
             qt6-base-dev qt6-tools-dev qt6-l10n-tools qt6-tools-dev-tools
@@ -96,14 +97,14 @@ jobs:
         run: |
           mkdir release
           cd release
-          mkdir cli gui filter_avs_vs benchmark
+          mkdir cli gui filter_avs_vs benchmark deb
 
       - name: build
         run: |
           cd Anime4KCPP
           mkdir build
           cd build
-          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CUDA_COMPILER=nvcc -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON
+          cmake -G Ninja .. -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CUDA_COMPILER=nvcc -DCMAKE_CUDA_HOST_COMPILER=${{ matrix.cuda_host }} -DAC_PRESET_RELEASE=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON
           cmake --build . -j 4
           cd ./bin/
           cp ./ac_cli ../../../release/cli/
@@ -132,6 +133,65 @@ jobs:
       - name: warn if benchmark failed
         if: steps.benchmark.outcome == 'failure'
         run: echo "::warning::[${{ github.job }}] Benchmark failed"
+
+      - name: package deb
+        run: |
+          version=$(sed -nE 's/^project\(Anime4KCPP VERSION ([0-9.]+).*/\1/p' Anime4KCPP/CMakeLists.txt)
+          deb_version="${version}-1~ubuntu${{ matrix.ubuntu_version }}"
+          deb_arch=$(dpkg --print-architecture)
+
+          pkgroot="$PWD/pkgroot"
+          rm -rf "$pkgroot"
+          mkdir -p "$pkgroot/DEBIAN" \
+                   "$pkgroot/usr/bin" \
+                   "$pkgroot/usr/lib/anime4kcpp" \
+                   "$pkgroot/usr/share/doc/anime4kcpp"
+          install -m 0755 ./release/cli/ac_cli "$pkgroot/usr/bin/"
+          install -m 0755 ./release/benchmark/ac_benchmark "$pkgroot/usr/bin/"
+          install -m 0755 ./release/filter_avs_vs/libac_filter_avs_vs.so "$pkgroot/usr/lib/anime4kcpp/"
+          install -m 0644 ./Anime4KCPP/LICENSE-GPLv3 ./Anime4KCPP/LICENSE-MIT "$pkgroot/usr/share/doc/anime4kcpp/"
+
+          mkdir -p debian
+          cat > debian/control <<'EOF'
+          Source: anime4kcpp
+          Maintainer: TianZerL <TianZerL@users.noreply.github.com>
+          Section: video
+          Priority: optional
+          Standards-Version: 4.6.0
+
+          Package: anime4kcpp
+          Architecture: any
+          Depends: ${shlibs:Depends}, ${misc:Depends}
+          Description: Anime4KCPP command-line upscaler, benchmark and video filter plugin
+          EOF
+
+          depends=$(dpkg-shlibdeps -O \
+            "$pkgroot/usr/bin/ac_cli" \
+            "$pkgroot/usr/bin/ac_benchmark" \
+            "$pkgroot/usr/lib/anime4kcpp/libac_filter_avs_vs.so" \
+            | sed -n 's/^shlibs:Depends=//p')
+
+          cat > "$pkgroot/DEBIAN/control" <<EOF
+          Package: anime4kcpp
+          Version: ${deb_version}
+          Section: video
+          Priority: optional
+          Architecture: ${deb_arch}
+          Maintainer: TianZerL <TianZerL@users.noreply.github.com>
+          Depends: ${depends}
+          Homepage: https://github.com/TianZerL/Anime4KCPP
+          Description: Anime4KCPP command-line upscaler, benchmark and video filter plugin
+           Anime4KCPP is an image and video super-resolution tool.
+           This package contains the CLI, benchmark tool, and the AviSynth+/VapourSynth
+           filter plugin.
+          EOF
+
+          dpkg-deb --root-owner-group --build "$pkgroot" "./release/deb/anime4kcpp_${deb_version}_${deb_arch}.deb"
+
+      - name: zip deb files
+        run: |
+          cd ./release/deb/
+          zip -r ../Anime4KCPP-DEB-${{ github.ref_name }}-ubuntu-${{ matrix.ubuntu_version }}-${{ matrix.arch }}-${{ matrix.toolchain }}.zip *
 
       - name: zip cli files
         run: |
