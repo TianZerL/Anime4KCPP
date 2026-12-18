@@ -63,27 +63,32 @@ jobs:
           - toolchain: gnu
             cc: gcc
             cxx: g++
+            cuda_host: g++
           - toolchain: clang
             cc: clang
             cxx: clang++
+            cuda_host: clang++
 
-          - ubuntu_version: '22.04'
-            cuda_host: g++-11
-          - ubuntu_version: '24.04'
-            cuda_host: g++-12
           - ubuntu_version: '26.04'
-            cuda_host: g++-13
+            cuda_host: g++-14
 
     runs-on: ubuntu-${{ matrix.ubuntu_version }}${{ matrix.runner_suffix }}
     permissions:
       contents: read
     steps:
+      - name: setup CUDA toolkit
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: '12.9.1'
+          method: 'local'
+          linux-local-args: '["--toolkit", "--override"]'
+          log-file-suffix: '${{ matrix.ubuntu_version }}-${{ matrix.arch }}-${{ matrix.toolchain }}.txt'
+
       - name: setup dependencies
         run: |
           sudo apt update
-          sudo apt install -y --no-install-recommends \
+          sudo apt install -y \
             dpkg-dev \
-            nvidia-cuda-toolkit \
             ocl-icd-opencl-dev opencl-clhpp-headers \
             pkg-config libavcodec-dev libavformat-dev libavutil-dev libswscale-dev \
             qt6-base-dev qt6-tools-dev qt6-l10n-tools qt6-tools-dev-tools
