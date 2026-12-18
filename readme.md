@@ -100,7 +100,7 @@ sudo apt install cmake build-essential
 # For video module:
 sudo apt install pkg-config libavcodec-dev libavformat-dev libavutil-dev libswscale-dev
 # For GUI:
-sudo apt install qt6-base-dev qt6-tools-dev
+sudo apt install qt6-base-dev qt6-tools-dev qt6-l10n-tools
 # For python binding:
 sudo apt install python3-dev
 ```

@@ -5,8 +5,8 @@ on:
       - 'ci-win-*'
   workflow_dispatch:
     inputs:
-      targets:
-        description: 'Which targets to build'
+      arch:
+        description: 'Which arch to build'
         type: choice
         default: all
         options:
@@ -17,7 +17,7 @@ on:
 
 jobs:
   build-windows-x64-clang:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'x64' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.arch == 'all' || inputs.arch == 'x64' }}
     runs-on: windows-latest
     permissions:
       contents: read
@@ -135,7 +135,7 @@ jobs:
           retention-days: 7
 
   build-windows-x86-clang:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'x86' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.arch == 'all' || inputs.arch == 'x86' }}
     runs-on: windows-latest
     permissions:
       contents: read
@@ -253,7 +253,7 @@ jobs:
           retention-days: 7
 
   build-windows-arm64-clang:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'arm64' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.arch == 'all' || inputs.arch == 'arm64' }}
     runs-on: windows-11-arm
     permissions:
       contents: read
