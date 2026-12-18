@@ -11,16 +11,9 @@ on:
         default: all
         options:
           - all
+          - '15'
           - '26'
           - '27'
-      arch:
-        description: 'Which arch to build'
-        type: choice
-        default: all
-        options:
-          - all
-          - x86_64
-          - aarch64
 
 jobs:
   build-macos:
@@ -30,31 +23,18 @@ jobs:
         macos_version: ${{ fromJSON(
           (github.event.inputs.macos_version != '' && github.event.inputs.macos_version != 'all')
           && format('["{0}"]', github.event.inputs.macos_version)
-          || '["26", "27"]'
-          ) }}
-
-        arch: ${{ fromJSON(
-          (github.event.inputs.arch != '' && github.event.inputs.arch != 'all')
-          && format('["{0}"]', github.event.inputs.arch)
-          || '["x86_64", "aarch64"]'
+          || '["15", "26", "27"]'
           ) }}
 
         include:
-          - arch: x86_64
-            runner_suffix: '-intel'
-          - arch: aarch64
-            runner_suffix: ''
-
+          - macos_version: '15'
+            runner: macos-15
           - macos_version: '26'
-            runner_prefix: 'macos-'
+            runner: macos-26
           - macos_version: '27'
-            runner_prefix: 'xcode-'
+            runner: xcode-27
 
-        exclude:
-          - macos_version: '27'
-            arch: x86_64
-
-    runs-on: ${{ matrix.runner_prefix }}${{ matrix.macos_version }}${{ matrix.runner_suffix }}
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     steps:
@@ -112,28 +92,28 @@ jobs:
       - name: zip cli files
         run: |
           cd ./release/cli/
-          zip -r ../Anime4KCPP-CLI-${{ github.ref_name }}-macos-${{ matrix.macos_version }}-${{ matrix.arch }}-clang.zip *
+          zip -r ../Anime4KCPP-CLI-${{ github.ref_name }}-macos-${{ matrix.macos_version }}-arm64-clang.zip *
 
       - name: zip gui files
         run: |
           cd ./release/gui/
           macdeployqt ./ac_gui.app
-          zip -r ../Anime4KCPP-GUI-${{ github.ref_name }}-macos-${{ matrix.macos_version }}-${{ matrix.arch }}-clang.zip *
+          zip -r ../Anime4KCPP-GUI-${{ github.ref_name }}-macos-${{ matrix.macos_version }}-arm64-clang.zip *
 
       - name: zip filter avs_vs files
         run: |
           cd ./release/filter_avs_vs/
-          zip -r ../Anime4KCPP-Filter-AVS-VS-${{ github.ref_name }}-macos-${{ matrix.macos_version }}-${{ matrix.arch }}-clang.zip *
+          zip -r ../Anime4KCPP-Filter-AVS-VS-${{ github.ref_name }}-macos-${{ matrix.macos_version }}-arm64-clang.zip *
 
       - name: zip benchmark files
         run: |
           cd ./release/benchmark/
-          zip -r ../Anime4KCPP-Benchmark-${{ github.ref_name }}-macos-${{ matrix.macos_version }}-${{ matrix.arch }}-clang.zip *
+          zip -r ../Anime4KCPP-Benchmark-${{ github.ref_name }}-macos-${{ matrix.macos_version }}-arm64-clang.zip *
 
       - name: upload zips
         uses: actions/upload-artifact@v7
         with:
-          name: build-macos-${{ matrix.macos_version }}-${{ matrix.arch }}-clang
+          name: build-macos-${{ matrix.macos_version }}-arm64-clang
           path: release/*.zip
           compression-level: 0
           if-no-files-found: error
