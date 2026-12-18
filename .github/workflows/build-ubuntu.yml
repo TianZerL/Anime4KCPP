@@ -69,9 +69,6 @@ jobs:
             cxx: clang++
             cuda_host: clang++
 
-          - ubuntu_version: '26.04'
-            cuda_host: g++-14
-
     runs-on: ubuntu-${{ matrix.ubuntu_version }}${{ matrix.runner_suffix }}
     permissions:
       contents: read
@@ -79,9 +76,9 @@ jobs:
       - name: setup CUDA toolkit
         uses: Jimver/cuda-toolkit@v0.2.36
         with:
-          cuda: '12.9.1'
-          method: 'local'
-          linux-local-args: '["--toolkit", "--override"]'
+          cuda: ${{ matrix.ubuntu_version == '26.04' && '13.3.1' || '12.9.1' }}
+          method: 'network'
+          sub-packages: '["nvcc","cudart"]'
           log-file-suffix: '${{ matrix.ubuntu_version }}-${{ matrix.arch }}-${{ matrix.toolchain }}.txt'
 
       - name: setup dependencies
