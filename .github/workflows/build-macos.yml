@@ -40,8 +40,7 @@ jobs:
     steps:
       - name: setup dependencies
         run: |
-          brew install pkgconf ffmpeg qt opencl-headers opencl-clhpp-headers
-          brew link --force opencl-headers opencl-clhpp-headers
+          brew install ffmpeg qt
 
       - name: checkout Anime4KCPP repository
         uses: actions/checkout@v7
