@@ -12,4 +12,7 @@ add_executable(ac_test_core
 )
 
 target_link_libraries(ac_test_core PRIVATE ac dep::doctest)
+
+ac_check_enable_static_crt(ac_test_core)
+
 add_test(NAME core COMMAND ac_test_core)

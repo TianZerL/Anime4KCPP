@@ -345,18 +345,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  build-simd-wasm:
+  build-simd-wasm-emscripten:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - name: setup Emscripten
         uses: emscripten-core/setup-emsdk@v16
-
-      - name: setup dependencies
-        run: |
-          sudo apt update
-          sudo apt install -y ninja-build zip
 
       - name: checkout Anime4KCPP repository
         uses: actions/checkout@v7
@@ -409,17 +404,104 @@ jobs:
       - name: zip cli files
         run: |
           cd ./release/cli/
-          zip -r ../Anime4KCPP-CLI-${{ github.ref_name }}-simd-ubuntu-wasm.zip *
+          zip -r ../Anime4KCPP-CLI-${{ github.ref_name }}-simd-ubuntu-wasm-emscripten.zip *
 
       - name: zip benchmark files
         run: |
           cd ./release/benchmark/
-          zip -r ../Anime4KCPP-Benchmark-${{ github.ref_name }}-simd-ubuntu-wasm.zip *
+          zip -r ../Anime4KCPP-Benchmark-${{ github.ref_name }}-simd-ubuntu-wasm-emscripten.zip *
 
       - name: upload zips
         uses: actions/upload-artifact@v7
         with:
-          name: build-simd-ubuntu-wasm
+          name: build-simd-ubuntu-wasm-emscripten
+          path: release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  build-simd-wasm-wasi:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: setup WASI and Wasmtime
+        run: |
+          curl https://wasmtime.dev/install.sh -sSf | bash
+          echo "$HOME/.wasmtime/bin" >> $GITHUB_PATH
+
+          WASI_OS=linux
+          WASI_ARCH=x86_64
+          WASI_VERSION=35
+          WASI_VERSION_FULL=${WASI_VERSION}.0
+          wget https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_VERSION}/wasi-sdk-${WASI_VERSION_FULL}-${WASI_ARCH}-${WASI_OS}.tar.gz
+          tar xvf wasi-sdk-${WASI_VERSION_FULL}-${WASI_ARCH}-${WASI_OS}.tar.gz
+          echo "WASI_SDK_PATH=${{ github.workspace }}/wasi-sdk-${WASI_VERSION_FULL}-${WASI_ARCH}-${WASI_OS}" >> $GITHUB_ENV
+
+      - name: checkout Anime4KCPP repository
+        uses: actions/checkout@v7
+        with:
+          path: Anime4KCPP
+
+      - name: setup release dirs
+        run: |
+          mkdir release
+          cd release
+          mkdir cli benchmark
+
+      - name: build
+        run: |
+          cd Anime4KCPP
+          mkdir build
+          cd build
+          cmake -G Ninja .. \
+            -DCMAKE_TOOLCHAIN_FILE="$WASI_SDK_PATH/share/cmake/wasi-sdk-p1.cmake" \
+            -DCMAKE_CROSSCOMPILING_EMULATOR="wasmtime;run;-W;threads=y;-S;threads=y" \
+            -DCMAKE_CXX_FLAGS="-fwasm-exceptions -DDOCTEST_CONFIG_NO_EXCEPTIONS_BUT_WITH_ALL_ASSERTS" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fwasm-exceptions -lunwind" \
+            -DAC_BUILD_CLI=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON \
+            -DAC_CORE_WITH_EIGEN3=ON -DAC_CORE_WITH_FPNG=ON -DAC_CORE_ENABLE_FAST_MATH=ON
+          cmake --build . -j 4
+          cd ./bin/
+          cp ./ac_cli ../../../release/cli/
+          cp ./ac_benchmark ../../../release/benchmark
+
+      - name: run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build
+          ctest --output-on-failure
+
+      - name: warn if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Unit tests failed"
+
+      - name: run benchmark
+        id: benchmark
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build/bin
+          wasmtime run -W threads=y -S threads=y ./ac_benchmark
+
+      - name: warn if benchmark failed
+        if: steps.benchmark.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Benchmark failed"
+
+      - name: zip cli files
+        run: |
+          cd ./release/cli/
+          zip -r ../Anime4KCPP-CLI-${{ github.ref_name }}-simd-ubuntu-wasm-wasi.zip *
+
+      - name: zip benchmark files
+        run: |
+          cd ./release/benchmark/
+          zip -r ../Anime4KCPP-Benchmark-${{ github.ref_name }}-simd-ubuntu-wasm-wasi.zip *
+
+      - name: upload zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-simd-ubuntu-wasm-wasi
           path: release/*.zip
           compression-level: 0
           if-no-files-found: error
