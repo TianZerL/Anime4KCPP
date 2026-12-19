@@ -126,7 +126,7 @@ LD_LIBRARY_PATH=/vendor/lib64:$PREFIX/lib ./ac_cli -l
 ```
 
 ### WASM
-Tested with Emscripten. check [Anime4KCPP-Playground](https://github.com/TianZerL/Anime4KCPP-Playground).
+Tested with Emscripten and WASI. check [Anime4KCPP-Playground](https://github.com/TianZerL/Anime4KCPP-Playground).
 
 ### Mac OS
 Tested with Apple Clang via github actions, `MACOSX_DEPLOYMENT_TARGET` >= 10.12 is required.
@@ -151,6 +151,7 @@ Tested with Apple Clang via github actions, `MACOSX_DEPLOYMENT_TARGET` >= 10.12 
 | AC_CORE_WITH_ALTIVEC                 | build core with powerpc altivec                    | Auto detect |
 | AC_CORE_WITH_VSX                     | build core with powerpc vsx                        | Auto detect |
 | AC_CORE_WITH_WASM_SIMD128            | build core with wasm simd128                       | Auto detect |
+| AC_CORE_WITH_WASM_RELAXED_SIMD       | build core with wasm relaxed simd                  | Auto detect |
 | AC_CORE_WITH_OPENCL                  | build core with opencl                             | OFF         |
 | AC_CORE_WITH_CUDA                    | build core with cuda                               | OFF         |
 | AC_CORE_WITH_FPNG                    | build core with fpng                               | ON          |

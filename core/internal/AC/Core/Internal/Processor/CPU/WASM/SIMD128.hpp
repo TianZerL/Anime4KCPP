@@ -15,6 +15,7 @@
 
 namespace ac::core::cpu
 {
+    template <bool relaxed = false>
     struct OpImplWASM
     {
     private:
@@ -46,7 +47,12 @@ namespace ac::core::cpu
                     for (int n = 0; n < scount; n++)
                     {
                         v128_t k = wasm_v128_load(kernels + (sgroupIdx * sgroupSize + n) * cin * cpos + cin * p + idx * vstep);
-                        s[n] = wasm_f32x4_add(wasm_f32x4_mul(r, k), s[n]);
+#                   ifdef AC_CORE_WITH_WASM_RELAXED_SIMD
+                        if constexpr (relaxed)
+                            s[n] = wasm_f32x4_relaxed_madd(r, k, s[n]);
+                        else
+#                   endif
+                            s[n] = wasm_f32x4_add(wasm_f32x4_mul(r, k), s[n]);
                     }
                 }
                 if constexpr (remain > 0)
@@ -81,7 +87,12 @@ namespace ac::core::cpu
                 {
                     v128_t r1 = wasm_v128_load(v1 + idx * vstep);
                     v128_t r2 = wasm_v128_load(v2 + idx * vstep);
-                    s = wasm_f32x4_add(wasm_f32x4_mul(r1, r2), s);
+#               ifdef AC_CORE_WITH_WASM_RELAXED_SIMD
+                    if constexpr (relaxed)
+                        s = wasm_f32x4_relaxed_madd(r1, r2, s);
+                    else
+#               endif
+                        s = wasm_f32x4_add(wasm_f32x4_mul(r1, r2), s);
                 }
                 sum += hsum(s);
 
@@ -119,7 +130,12 @@ namespace ac::core::cpu
                     for (int idx = 0; idx < count; idx++)
                     {
                         v128_t k = wasm_v128_load(kptr + idx * vstep);
-                        s = wasm_f32x4_add(wasm_f32x4_mul(r[idx], k), s);
+#                   ifdef AC_CORE_WITH_WASM_RELAXED_SIMD
+                        if constexpr (relaxed)
+                            s = wasm_f32x4_relaxed_madd(r[idx], k, s);
+                        else
+#                   endif
+                            s = wasm_f32x4_add(wasm_f32x4_mul(r[idx], k), s);
                     }
                     auto sum = hsum(s);
 
@@ -159,6 +175,9 @@ namespace ac::core::cpu
             }
         }
     };
+
+    using OpImplWASMSIMD128 = OpImplWASM<false>;
+    using OpImplWASMRelaxedSIMD = OpImplWASM<true>;
 }
 
 #endif

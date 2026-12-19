@@ -86,7 +86,10 @@ if(AC_CORE_WITH_VSX)
     generate_cpu_processor_backend(VSX vsx PowerPC/AltiVec.hpp ${CORE_BINARY_DIR}/src/processor/cpu/powerpc/VSX.cpp)
 endif()
 if(AC_CORE_WITH_WASM_SIMD128)
-    generate_cpu_processor_backend(WASM wasm_simd128 WASM/SIMD128.hpp ${CORE_BINARY_DIR}/src/processor/cpu/wasm/SIMD128.cpp)
+    generate_cpu_processor_backend(WASMSIMD128 wasm_simd128 WASM/SIMD128.hpp ${CORE_BINARY_DIR}/src/processor/cpu/wasm/SIMD128.cpp)
+endif()
+if(AC_CORE_WITH_WASM_RELAXED_SIMD)
+    generate_cpu_processor_backend(WASMRelaxedSIMD wasm_relaxed_simd WASM/SIMD128.hpp ${CORE_BINARY_DIR}/src/processor/cpu/wasm/RelaxedSIMD.cpp)
 endif()
 
 include(${CMAKE_DIR}/GenImageResizeSIMD.cmake)
@@ -142,6 +145,7 @@ target_sources(ac PRIVATE
     $<$<BOOL:${AC_CORE_WITH_ALTIVEC}>:${CORE_BINARY_DIR}/src/processor/cpu/powerpc/AltiVec.cpp>
     $<$<BOOL:${AC_CORE_WITH_VSX}>:${CORE_BINARY_DIR}/src/processor/cpu/powerpc/VSX.cpp>
     $<$<BOOL:${AC_CORE_WITH_WASM_SIMD128}>:${CORE_BINARY_DIR}/src/processor/cpu/wasm/SIMD128.cpp>
+    $<$<BOOL:${AC_CORE_WITH_WASM_RELAXED_SIMD}>:${CORE_BINARY_DIR}/src/processor/cpu/wasm/RelaxedSIMD.cpp>
 
     $<$<BOOL:${AC_CORE_WITH_SSE2}>:${CORE_BINARY_DIR}/src/simd/ImageResizeSSE2.cpp>
     $<$<BOOL:${AC_CORE_WITH_AVX}>:${CORE_BINARY_DIR}/src/simd/ImageResizeAVX.cpp>
@@ -230,6 +234,9 @@ elseif(NOT CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
         set_source_files_properties(${CORE_BINARY_DIR}/src/processor/cpu/wasm/SIMD128.cpp PROPERTIES COMPILE_OPTIONS "-msimd128")
         set_source_files_properties(${CORE_BINARY_DIR}/src/simd/ImageResizeWASM.cpp PROPERTIES COMPILE_OPTIONS "-msimd128")
     endif()
+    if(AC_CORE_WITH_WASM_RELAXED_SIMD)
+        set_source_files_properties(${CORE_BINARY_DIR}/src/processor/cpu/wasm/RelaxedSIMD.cpp PROPERTIES COMPILE_OPTIONS "-msimd128;-mrelaxed-simd")
+    endif()
 endif()
 
 # aligned malloc
@@ -280,6 +287,7 @@ set(AC_CORE_FEATURE_LIST
     $<$<BOOL:${AC_CORE_WITH_ALTIVEC}>:altivec>
     $<$<BOOL:${AC_CORE_WITH_VSX}>:vsx>
     $<$<BOOL:${AC_CORE_WITH_WASM_SIMD128}>:wasm_simd128>
+    $<$<BOOL:${AC_CORE_WITH_WASM_RELAXED_SIMD}>:wasm_relaxed_simd>
     $<$<BOOL:${AC_CORE_WITH_OPENCL}>:opencl>
     $<$<BOOL:${AC_CORE_WITH_CUDA}>:cuda>
 )
@@ -300,6 +308,7 @@ target_compile_definitions(ac PUBLIC
     $<$<BOOL:${AC_CORE_WITH_ALTIVEC}>:AC_CORE_WITH_ALTIVEC>
     $<$<BOOL:${AC_CORE_WITH_VSX}>:AC_CORE_WITH_VSX>
     $<$<BOOL:${AC_CORE_WITH_WASM_SIMD128}>:AC_CORE_WITH_WASM_SIMD128>
+    $<$<BOOL:${AC_CORE_WITH_WASM_RELAXED_SIMD}>:AC_CORE_WITH_WASM_RELAXED_SIMD>
     $<$<BOOL:${AC_CORE_WITH_OPENCL}>:AC_CORE_WITH_OPENCL>
     $<$<BOOL:${AC_CORE_WITH_CUDA}>:AC_CORE_WITH_CUDA>
     $<$<BOOL:${AC_CORE_ENABLE_FAST_MATH}>:AC_CORE_ENABLE_FAST_MATH>

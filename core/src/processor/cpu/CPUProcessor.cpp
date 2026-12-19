@@ -57,6 +57,9 @@ namespace ac::core::cpu
 #       ifdef AC_CORE_WITH_WASM_SIMD128
             WASM_SIMD128,
 #       endif
+#       ifdef AC_CORE_WITH_WASM_RELAXED_SIMD
+            WASM_RELAXED_SIMD,
+#       endif
             End
         };
         constexpr const char* NameList[] =
@@ -101,6 +104,9 @@ namespace ac::core::cpu
 #       endif
 #       ifdef AC_CORE_WITH_WASM_SIMD128
             "WASM_SIMD128",
+#       endif
+#       ifdef AC_CORE_WITH_WASM_RELAXED_SIMD
+            "WASM_RELAXED_SIMD",
 #       endif
         };
     }
@@ -733,6 +739,51 @@ namespace ac::core::cpu
         const float* kernels2, const float* biases2, const float* alphas2,
         const Image& feat);
 #endif
+#ifdef AC_CORE_WITH_WASM_RELAXED_SIMD
+    void conv3x3_1to8_relu_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases);
+    void conv3x3_8to8_relu_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases);
+    void deconv2x2_8to1_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels);
+    void conv3x3_8to8_relu_deconv2x2_8to1_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels1, const float* biases1, const float* kernels2);
+
+    void conv3x3_1to8_prelu_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases, const float* alphas);
+
+    void conv3x3_1to8_identity_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases);
+    void conv3x3_8to8_prelu_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases, const float* alphas);
+    void conv3x3_8to8_identity_residual_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases, const Image& id, float scale);
+    void conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add_wasm_relaxed_simd(
+        const Image& src, Image& dst,
+        const float* kernels1, const float* biases1,
+        const Image& id, const float scale,
+        const float* kernels2, const float* biases2, const float* alphas2,
+        const Image& feat);
+    void conv3x3_8to4_identity_pixelshuffle_4to1_add_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases, const Image& id);
+
+    void conv3x3_1to16_identity_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases);
+    void conv3x3_16to16_relu_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases);
+    void conv3x3_16to16_identity_add_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases, const Image& feat);
+    void conv3x3_16to4_identity_pixelshuffle_4to1_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases);
+
+    void conv3x3_1to32_identity_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases);
+    void conv3x3_32to32_relu_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases);
+    void conv3x3_32to32_identity_add_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases, const Image& feat);
+    void conv3x3_32to4_identity_pixelshuffle_4to1_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases);
+
+    void conv5x5_1to8_identity_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases);
+    void conv3x3_8to8_prelu_conv1x1_8to8_add_prelu_wasm_relaxed_simd(
+        const Image& src, Image& dst,
+        const float* kernels1, const float* biases1, const float* alphas1,
+        const float* kernels2, const float* biases2, const float* alphas2,
+        const Image& feat);
+    void conv3x3_8to4_identity_pixelshuffle_4to1_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases);
+
+    void conv5x5_1to16_identity_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases);
+    void conv3x3_16to16_prelu_wasm_relaxed_simd(const Image& src, Image& dst, const float* kernels, const float* biases, const float* alphas);
+    void conv3x3_16to16_prelu_conv1x1_16to16_add_prelu_wasm_relaxed_simd(
+        const Image& src, Image& dst,
+        const float* kernels1, const float* biases1, const float* alphas1,
+        const float* kernels2, const float* biases2, const float* alphas2,
+        const Image& feat);
+#endif
 
     class ImageBuffer
     {
@@ -801,6 +852,9 @@ namespace ac::core::cpu
                 if (simd::supportAltiVec()) return arch::AltiVec;
 #           endif
                 // wasm
+#           ifdef AC_CORE_WITH_WASM_RELAXED_SIMD
+                return arch::WASM_RELAXED_SIMD;
+#           endif
 #           ifdef AC_CORE_WITH_WASM_SIMD128
                 return arch::WASM_SIMD128;
 #           endif
@@ -1241,6 +1295,39 @@ namespace ac::core::cpu
                 conv5x5_1to16_identity = conv5x5_1to16_identity_wasm_simd128;
                 conv3x3_16to16_prelu = conv3x3_16to16_prelu_wasm_simd128;
                 conv3x3_16to16_prelu_conv1x1_16to16_add_prelu = conv3x3_16to16_prelu_conv1x1_16to16_add_prelu_wasm_simd128;
+                break;
+#       endif
+#       ifdef AC_CORE_WITH_WASM_RELAXED_SIMD
+            case arch::WASM_RELAXED_SIMD:
+                conv3x3_1to8_relu = conv3x3_1to8_relu_wasm_relaxed_simd;
+                conv3x3_8to8_relu = conv3x3_8to8_relu_wasm_relaxed_simd;
+                conv3x3_8to8_relu_deconv2x2_8to1 = conv3x3_8to8_relu_deconv2x2_8to1_wasm_relaxed_simd;
+
+                conv3x3_1to8_prelu = conv3x3_1to8_prelu_wasm_relaxed_simd;
+
+                conv3x3_1to8_identity = conv3x3_1to8_identity_wasm_relaxed_simd;
+                conv3x3_8to8_prelu = conv3x3_8to8_prelu_wasm_relaxed_simd;
+                conv3x3_8to8_identity_residual = conv3x3_8to8_identity_residual_wasm_relaxed_simd;
+                conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add = conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add_wasm_relaxed_simd;
+                conv3x3_8to4_identity_pixelshuffle_4to1_add = conv3x3_8to4_identity_pixelshuffle_4to1_add_wasm_relaxed_simd;
+
+                conv3x3_1to16_identity = conv3x3_1to16_identity_wasm_relaxed_simd;
+                conv3x3_16to16_relu = conv3x3_16to16_relu_wasm_relaxed_simd;
+                conv3x3_16to16_identity_add = conv3x3_16to16_identity_add_wasm_relaxed_simd;
+                conv3x3_16to4_identity_pixelshuffle_4to1 = conv3x3_16to4_identity_pixelshuffle_4to1_wasm_relaxed_simd;
+
+                conv3x3_1to32_identity = conv3x3_1to32_identity_wasm_relaxed_simd;
+                conv3x3_32to32_relu = conv3x3_32to32_relu_wasm_relaxed_simd;
+                conv3x3_32to32_identity_add = conv3x3_32to32_identity_add_wasm_relaxed_simd;
+                conv3x3_32to4_identity_pixelshuffle_4to1 = conv3x3_32to4_identity_pixelshuffle_4to1_wasm_relaxed_simd;
+
+                conv5x5_1to8_identity = conv5x5_1to8_identity_wasm_relaxed_simd;
+                conv3x3_8to8_prelu_conv1x1_8to8_add_prelu = conv3x3_8to8_prelu_conv1x1_8to8_add_prelu_wasm_relaxed_simd;
+                conv3x3_8to4_identity_pixelshuffle_4to1 = conv3x3_8to4_identity_pixelshuffle_4to1_wasm_relaxed_simd;
+
+                conv5x5_1to16_identity = conv5x5_1to16_identity_wasm_relaxed_simd;
+                conv3x3_16to16_prelu = conv3x3_16to16_prelu_wasm_relaxed_simd;
+                conv3x3_16to16_prelu_conv1x1_16to16_add_prelu = conv3x3_16to16_prelu_conv1x1_16to16_add_prelu_wasm_relaxed_simd;
                 break;
 #       endif
             default:

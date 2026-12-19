@@ -27,9 +27,11 @@ namespace ac::core::cpu
     private:
         static AC_FORCE_INLINE __vector float load(const float* const ptr) noexcept
         {
+#       ifdef AC_CORE_WITH_VSX
             if constexpr (vsx)
                 return vec_xl(0, ptr);
             else
+#       endif
                 return vec_ld(0, ptr);
         }
 

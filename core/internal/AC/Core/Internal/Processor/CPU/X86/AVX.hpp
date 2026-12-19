@@ -44,9 +44,11 @@ namespace ac::core::cpu
                     for (int n = 0; n < scount; n++)
                     {
                         __m256 k = _mm256_loadu_ps(kernels + (sgroupIdx * sgroupSize + n) * cin * cpos + cin * p + idx * vstep);
+#                   if defined(AC_CORE_WITH_FMA) || defined(AC_CORE_WITH_AVX2) || defined(AC_CORE_WITH_AVX512)
                         if constexpr (fma)
                             s[n] = _mm256_fmadd_ps(r, k, s[n]);
                         else
+#                   endif
                             s[n] = _mm256_add_ps(_mm256_mul_ps(r, k), s[n]);
                     }
                 }
@@ -75,9 +77,11 @@ namespace ac::core::cpu
                 {
                     __m256 r1 = _mm256_loadu_ps(v1 + idx * vstep);
                     __m256 r2 = _mm256_loadu_ps(v2 + idx * vstep);
+#               if defined(AC_CORE_WITH_FMA) || defined(AC_CORE_WITH_AVX2) || defined(AC_CORE_WITH_AVX512)
                     if constexpr (fma)
                         s = _mm256_fmadd_ps(r1, r2, s);
                     else
+#               endif
                         s = _mm256_add_ps(_mm256_mul_ps(r1, r2), s);
                 }
                 sum += hsum(s);
@@ -109,9 +113,11 @@ namespace ac::core::cpu
                     for (int idx = 0; idx < count; idx++)
                     {
                         __m256 k = _mm256_loadu_ps(kptr + idx * vstep);
+#                   if defined(AC_CORE_WITH_FMA) || defined(AC_CORE_WITH_AVX2) || defined(AC_CORE_WITH_AVX512)
                         if constexpr (fma)
                             s = _mm256_fmadd_ps(r[idx], k, s);
                         else
+#                   endif
                             s = _mm256_add_ps(_mm256_mul_ps(r[idx], k), s);
                     }
                     auto sum = hsum(s);
