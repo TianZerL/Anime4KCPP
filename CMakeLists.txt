@@ -44,6 +44,7 @@ cmake_dependent_option(AC_CORE_WITH_MSA "build core with mips msa" ON AC_COMPILE
 cmake_dependent_option(AC_CORE_WITH_ALTIVEC "build core with powerpc altivec" ON AC_COMPILER_SUPPORT_ALTIVEC OFF)
 cmake_dependent_option(AC_CORE_WITH_VSX "build core with powerpc vsx" ON AC_COMPILER_SUPPORT_VSX OFF)
 cmake_dependent_option(AC_CORE_WITH_WASM_SIMD128 "build core with wasm simd128" ON AC_COMPILER_SUPPORT_WASM_SIMD128 OFF)
+cmake_dependent_option(AC_CORE_WITH_WASM_RELAXED_SIMD "build core with wasm relaxed simd" ON "AC_COMPILER_SUPPORT_WASM_RELAXED_SIMD;AC_COMPILER_SUPPORT_WASM_SIMD128" OFF)
 
 option(AC_SHARED_LIB "build as a shared library" OFF)
 option(AC_CORE_WITH_EIGEN3 "build core with eigen3" OFF)
@@ -119,6 +120,7 @@ message(STATUS
     ALTIVEC: ${AC_CORE_WITH_ALTIVEC}
     VSX: ${AC_CORE_WITH_VSX}
     WASM_SIMD128: ${AC_CORE_WITH_WASM_SIMD128}
+    WASM_RELAXED_SIMD: ${AC_CORE_WITH_WASM_RELAXED_SIMD}
 ")
 
 set(AC_VERSION_MAJOR "${PROJECT_VERSION_MAJOR}")

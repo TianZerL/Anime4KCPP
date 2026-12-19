@@ -121,6 +121,11 @@ if(NOT (CMAKE_CXX_COMPILER_ID MATCHES "MSVC" OR CMAKE_CXX_COMPILER_FRONTEND_VARI
 endif()
 check_cxx_source_compiles("#include <wasm_simd128.h>\nint main() { v128_t a = wasm_f32x4_make(1.2f, 3.4f, 5.6f, 7.8f); return 0; }" AC_COMPILER_SUPPORT_WASM_SIMD128)
 
+if(NOT (CMAKE_CXX_COMPILER_ID MATCHES "MSVC" OR CMAKE_CXX_COMPILER_FRONTEND_VARIANT MATCHES "MSVC"))
+    set(CMAKE_REQUIRED_FLAGS "-mrelaxed-simd")
+endif()
+check_cxx_source_compiles("#include <wasm_simd128.h>\nint main() { v128_t s0, s1, s2; s0 = wasm_f32x4_relaxed_madd(s1, s2, s0); }" AC_COMPILER_SUPPORT_WASM_RELAXED_SIMD)
+
 if (NOT CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
     unset(CMAKE_REQUIRED_FLAGS)
 endif()
