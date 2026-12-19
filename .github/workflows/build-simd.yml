@@ -1,0 +1,426 @@
+name: build-simd
+on:
+  push:
+    branches:
+      - 'ci-simd-*'
+  workflow_dispatch:
+
+jobs:
+  build-simd-cross:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: riscv64
+            target: riscv64-linux-gnu
+            qemu: qemu-riscv64
+          - arch: loongarch64
+            target: loongarch64-linux-gnu
+            qemu: qemu-loongarch64
+          - arch: powerpc64
+            target: powerpc64-linux-gnu
+            qemu: qemu-ppc64
+
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      QEMU_LD_PREFIX: /usr/${{ matrix.target }}
+    steps:
+      - name: setup dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y qemu-user g++-${{ matrix.target }}
+
+      - name: checkout Anime4KCPP repository
+        uses: actions/checkout@v7
+        with:
+          path: Anime4KCPP
+
+      - name: setup release dirs
+        run: |
+          mkdir release
+          cd release
+          mkdir cli benchmark
+
+      - name: build
+        run: |
+          cd Anime4KCPP
+          mkdir build
+          cd build
+          cmake -G Ninja .. \
+            -DCMAKE_SYSTEM_NAME=Linux \
+            -DCMAKE_SYSTEM_PROCESSOR=${{ matrix.arch }} \
+            -DCMAKE_CROSSCOMPILING_EMULATOR=${{ matrix.qemu }} \
+            -DCMAKE_CXX_COMPILER=${{ matrix.target }}-g++ -DCMAKE_C_COMPILER=${{ matrix.target }}-gcc \
+            -DAC_BUILD_CLI=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON \
+            -DAC_CORE_WITH_EIGEN3=ON -DAC_CORE_WITH_FPNG=ON -DAC_CORE_ENABLE_FAST_MATH=ON
+          cmake --build . -j 4
+          cd ./bin/
+          cp ./ac_cli ../../../release/cli/
+          cp ./ac_benchmark ../../../release/benchmark
+
+      - name: run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build
+          ctest --output-on-failure
+
+      - name: warn if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Unit tests failed"
+
+      - name: run benchmark
+        id: benchmark
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build/bin
+          ${{ matrix.qemu }} ./ac_benchmark
+
+      - name: warn if benchmark failed
+        if: steps.benchmark.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Benchmark failed"
+
+      - name: zip cli files
+        run: |
+          cd ./release/cli/
+          zip -r ../Anime4KCPP-CLI-${{ github.ref_name }}-simd-ubuntu-${{ matrix.arch }}-gnu.zip *
+
+      - name: zip benchmark files
+        run: |
+          cd ./release/benchmark/
+          zip -r ../Anime4KCPP-Benchmark-${{ github.ref_name }}-simd-ubuntu-${{ matrix.arch }}-gnu.zip *
+
+      - name: upload zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-simd-ubuntu-${{ matrix.arch }}-gnu
+          path: release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  build-simd-mips:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: mips64el
+            target: mips64el-linux-gnuabi64
+            qemu: qemu-mips64el
+          - arch: mipsisa64r6el
+            target: mipsisa64r6el-linux-gnuabi64
+            qemu: qemu-mips64el
+
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      QEMU_LD_PREFIX: /usr/${{ matrix.target }}
+    steps:
+      - name: setup dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y qemu-user g++-${{ matrix.target }}
+
+      - name: checkout Anime4KCPP repository
+        uses: actions/checkout@v7
+        with:
+          path: Anime4KCPP
+
+      - name: setup release dirs
+        run: |
+          mkdir release
+          cd release
+          mkdir cli benchmark
+
+      - name: build
+        run: |
+          cd Anime4KCPP
+          mkdir build
+          cd build
+          cmake -G Ninja .. \
+            -DCMAKE_SYSTEM_NAME=Linux \
+            -DCMAKE_SYSTEM_PROCESSOR=mips64el \
+            -DCMAKE_CROSSCOMPILING_EMULATOR=${{ matrix.qemu }} \
+            -DCMAKE_CXX_COMPILER=${{ matrix.target }}-g++ -DCMAKE_C_COMPILER=${{ matrix.target }}-gcc \
+            -DAC_BUILD_CLI=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON \
+            -DAC_CORE_WITH_EIGEN3=ON -DAC_CORE_WITH_FPNG=ON -DAC_CORE_ENABLE_FAST_MATH=ON
+          cmake --build . -j 4
+          cd ./bin/
+          cp ./ac_cli ../../../release/cli/
+          cp ./ac_benchmark ../../../release/benchmark
+
+      - name: run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build
+          ctest --output-on-failure
+
+      - name: warn if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Unit tests failed"
+
+      - name: run benchmark
+        id: benchmark
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build/bin
+          ${{ matrix.qemu }} ./ac_benchmark
+
+      - name: warn if benchmark failed
+        if: steps.benchmark.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Benchmark failed"
+
+      - name: zip cli files
+        run: |
+          cd ./release/cli/
+          zip -r ../Anime4KCPP-CLI-${{ github.ref_name }}-simd-ubuntu-${{ matrix.arch }}-gnu.zip *
+
+      - name: zip benchmark files
+        run: |
+          cd ./release/benchmark/
+          zip -r ../Anime4KCPP-Benchmark-${{ github.ref_name }}-simd-ubuntu-${{ matrix.arch }}-gnu.zip *
+
+      - name: upload zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-simd-ubuntu-${{ matrix.arch }}-gnu
+          path: release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  build-simd-x86:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: setup dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y g++
+
+      - name: checkout Anime4KCPP repository
+        uses: actions/checkout@v7
+        with:
+          path: Anime4KCPP
+
+      - name: setup release dirs
+        run: |
+          mkdir release
+          cd release
+          mkdir cli benchmark
+
+      - name: build
+        run: |
+          cd Anime4KCPP
+          mkdir build
+          cd build
+          cmake -G Ninja .. \
+            -DCMAKE_CXX_COMPILER=g++ -DCMAKE_C_COMPILER=gcc \
+            -DAC_BUILD_CLI=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON \
+            -DAC_CORE_WITH_EIGEN3=ON -DAC_CORE_WITH_FPNG=ON -DAC_CORE_ENABLE_FAST_MATH=ON
+          cmake --build . -j 4
+          cd ./bin/
+          cp ./ac_cli ../../../release/cli/
+          cp ./ac_benchmark ../../../release/benchmark
+
+      - name: run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build
+          ctest --output-on-failure
+
+      - name: warn if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Unit tests failed"
+
+      - name: run benchmark
+        id: benchmark
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build/bin
+          ./ac_benchmark
+
+      - name: warn if benchmark failed
+        if: steps.benchmark.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Benchmark failed"
+
+      - name: zip cli files
+        run: |
+          cd ./release/cli/
+          zip -r ../Anime4KCPP-CLI-${{ github.ref_name }}-simd-ubuntu-x86_64-gnu.zip *
+
+      - name: zip benchmark files
+        run: |
+          cd ./release/benchmark/
+          zip -r ../Anime4KCPP-Benchmark-${{ github.ref_name }}-simd-ubuntu-x86_64-gnu.zip *
+
+      - name: upload zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-simd-ubuntu-x86_64-gnu
+          path: release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  build-simd-aarch64:
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: read
+    steps:
+      - name: setup dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y g++
+
+      - name: checkout Anime4KCPP repository
+        uses: actions/checkout@v7
+        with:
+          path: Anime4KCPP
+
+      - name: setup release dirs
+        run: |
+          mkdir release
+          cd release
+          mkdir cli benchmark
+
+      - name: build
+        run: |
+          cd Anime4KCPP
+          mkdir build
+          cd build
+          cmake -G Ninja .. \
+            -DCMAKE_CXX_COMPILER=g++ -DCMAKE_C_COMPILER=gcc \
+            -DAC_BUILD_CLI=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON \
+            -DAC_CORE_WITH_EIGEN3=ON -DAC_CORE_WITH_FPNG=ON -DAC_CORE_ENABLE_FAST_MATH=ON
+          cmake --build . -j 4
+          cd ./bin/
+          cp ./ac_cli ../../../release/cli/
+          cp ./ac_benchmark ../../../release/benchmark
+
+      - name: run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build
+          ctest --output-on-failure
+
+      - name: warn if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Unit tests failed"
+
+      - name: run benchmark
+        id: benchmark
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build/bin
+          ./ac_benchmark
+
+      - name: warn if benchmark failed
+        if: steps.benchmark.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Benchmark failed"
+
+      - name: zip cli files
+        run: |
+          cd ./release/cli/
+          zip -r ../Anime4KCPP-CLI-${{ github.ref_name }}-simd-ubuntu-aarch64-gnu.zip *
+
+      - name: zip benchmark files
+        run: |
+          cd ./release/benchmark/
+          zip -r ../Anime4KCPP-Benchmark-${{ github.ref_name }}-simd-ubuntu-aarch64-gnu.zip *
+
+      - name: upload zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-simd-ubuntu-aarch64-gnu
+          path: release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  build-simd-wasm:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: setup Emscripten
+        uses: emscripten-core/setup-emsdk@v16
+
+      - name: setup dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y ninja-build zip
+
+      - name: checkout Anime4KCPP repository
+        uses: actions/checkout@v7
+        with:
+          path: Anime4KCPP
+
+      - name: setup release dirs
+        run: |
+          mkdir release
+          cd release
+          mkdir cli benchmark
+
+      - name: build
+        run: |
+          cd Anime4KCPP
+          mkdir build
+          cd build
+          emcmake cmake -G Ninja .. \
+            -DCMAKE_CROSSCOMPILING_EMULATOR=node \
+            -DCMAKE_CXX_FLAGS="-pthread" -DCMAKE_EXE_LINKER_FLAGS="-pthread -sPTHREAD_POOL_SIZE=4" \
+            -DAC_BUILD_CLI=ON -DAC_BUILD_TESTS=ON -DAC_TOOLS_BENCHMARK=ON \
+            -DAC_CORE_WITH_EIGEN3=ON -DAC_CORE_WITH_FPNG=ON -DAC_CORE_ENABLE_FAST_MATH=ON
+          cmake --build . -j 4
+          cd ./bin/
+          cp ./ac_cli* ../../../release/cli/
+          cp ./ac_benchmark* ../../../release/benchmark
+
+      - name: run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build
+          ctest --output-on-failure
+
+      - name: warn if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Unit tests failed"
+
+      - name: run benchmark
+        id: benchmark
+        continue-on-error: true
+        run: |
+          cd Anime4KCPP/build/bin
+          node ./ac_benchmark.js
+
+      - name: warn if benchmark failed
+        if: steps.benchmark.outcome == 'failure'
+        run: echo "::warning::[${{ github.job }}] Benchmark failed"
+
+      - name: zip cli files
+        run: |
+          cd ./release/cli/
+          zip -r ../Anime4KCPP-CLI-${{ github.ref_name }}-simd-ubuntu-wasm.zip *
+
+      - name: zip benchmark files
+        run: |
+          cd ./release/benchmark/
+          zip -r ../Anime4KCPP-Benchmark-${{ github.ref_name }}-simd-ubuntu-wasm.zip *
+
+      - name: upload zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-simd-ubuntu-wasm
+          path: release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7

@@ -112,7 +112,7 @@ endif()
 check_cxx_source_compiles("#include <altivec.h>\nint main() { float a[4]; __vector float b = vec_xl(0, a); return 0; }" AC_COMPILER_SUPPORT_VSX)
 
 if(NOT (CMAKE_CXX_COMPILER_ID MATCHES "MSVC" OR CMAKE_CXX_COMPILER_FRONTEND_VARIANT MATCHES "MSVC"))
-    set(CMAKE_REQUIRED_FLAGS "-mmsa")
+    set(CMAKE_REQUIRED_FLAGS "-mmsa -mhard-float -mfp64 -mnan=2008")
 endif()
 check_cxx_source_compiles("#include <msa.h>\nint main() { v4f32 a = (v4f32)__msa_ldi_w(0); return 0; }" AC_COMPILER_SUPPORT_MSA)
 
