@@ -25,7 +25,7 @@ namespace ac::core::cpu
         static constexpr int alignment = vstep * sizeof(float);
 
     private:
-        static AC_FORCE_INLINE vector float load(const float* const ptr) noexcept
+        static AC_FORCE_INLINE __vector float load(const float* const ptr) noexcept
         {
             if constexpr (vsx)
                 return vec_xl(0, ptr);
@@ -33,14 +33,14 @@ namespace ac::core::cpu
                 return vec_ld(0, ptr);
         }
 
-        static AC_FORCE_INLINE float hsum(const vector float& v) noexcept
+        static AC_FORCE_INLINE float hsum(const __vector float& v) noexcept
         {
-            vector float v64 = vec_add(v, vec_reve(v));
+            __vector float v64 = vec_add(v, vec_reve(v));
             return vec_extract(v64, 0) + vec_extract(v64, 1);
         }
 
         template <int cin, int cpos, int sgroupSize, int scount>
-        static AC_FORCE_INLINE void conv_kernel(const int sgroupIdx, const float* const* const rptr, vector float* const s, float* const out, const float* const kernels) noexcept
+        static AC_FORCE_INLINE void conv_kernel(const int sgroupIdx, const float* const* const rptr, __vector float* const s, float* const out, const float* const kernels) noexcept
         {
             constexpr int count = cin / vstep;
             constexpr int remain = cin % vstep;
@@ -50,10 +50,10 @@ namespace ac::core::cpu
             {
                 for (int idx = 0; idx < count; idx++)
                 {
-                    vector float r = load(rptr[p] + idx * vstep);
+                    __vector float r = load(rptr[p] + idx * vstep);
                     for (int n = 0; n < scount; n++)
                     {
-                        vector float k = load(kernels + (sgroupIdx * sgroupSize + n) * cin * cpos + cin * p + idx * vstep);
+                        __vector float k = load(kernels + (sgroupIdx * sgroupSize + n) * cin * cpos + cin * p + idx * vstep);
                         s[n] = vec_madd(r, k, s[n]);
                     }
                 }
@@ -84,11 +84,11 @@ namespace ac::core::cpu
 
                 float sum = 0.0f;
 
-                vector float s = vec_splats(0.0f);
+                __vector float s = vec_splats(0.0f);
                 for (int idx = 0; idx < count; idx++)
                 {
-                    vector float r1 = load(v1 + idx * vstep);
-                    vector float r2 = load(v2 + idx * vstep);
+                    __vector float r1 = load(v1 + idx * vstep);
+                    __vector float r2 = load(v2 + idx * vstep);
                     s = vec_madd(r1, r2, s);
                 }
                 sum += hsum(s);
@@ -117,16 +117,16 @@ namespace ac::core::cpu
                 constexpr int count = cpos / vstep;
                 constexpr int remain = cpos % vstep;
 
-                vector float r[count];
+                __vector float r[count];
                 for (int idx = 0; idx < count; idx++) r[idx] = load(rptr + idx * vstep);
 
                 for (int n = 0; n < cout; n++)
                 {
-                    vector float s = vec_splats(0.0f);
+                    __vector float s = vec_splats(0.0f);
                     auto kptr = kernels + n * cpos;
                     for (int idx = 0; idx < count; idx++)
                     {
-                        vector float k = load(kptr + idx * vstep);
+                        __vector float k = load(kptr + idx * vstep);
                         s = vec_madd(r[idx], k, s);
                     }
                     auto sum = hsum(s);
@@ -157,7 +157,7 @@ namespace ac::core::cpu
 
                 std::memcpy(out, biases, sizeof(float) * cout);
 
-                vector float s[sgroup > 0 ? scount : sremian];
+                __vector float s[sgroup > 0 ? scount : sremian];
 
                 if constexpr (sgroup > 0)
                     for (int i = 0; i < sgroup; i++)

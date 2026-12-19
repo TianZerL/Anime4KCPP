@@ -76,7 +76,7 @@ jobs:
         continue-on-error: true
         run: |
           cd Anime4KCPP/build/bin
-          ${{ matrix.qemu }} ./ac_benchmark
+          ${{ matrix.qemu }} ./ac_benchmark acnet-legacy-gan cpu 0 64 64 4
 
       - name: warn if benchmark failed
         if: steps.benchmark.outcome == 'failure'
@@ -168,7 +168,7 @@ jobs:
         continue-on-error: true
         run: |
           cd Anime4KCPP/build/bin
-          ${{ matrix.qemu }} ./ac_benchmark
+          ${{ matrix.qemu }} ./ac_benchmark acnet-legacy-gan cpu 0 64 64 4
 
       - name: warn if benchmark failed
         if: steps.benchmark.outcome == 'failure'
