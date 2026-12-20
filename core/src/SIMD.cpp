@@ -32,6 +32,14 @@ namespace ac::core::simd::detail
     private:
         ISA() noexcept
         {
+#if defined(__aarch64__) || defined(_M_ARM64)
+            // NEON is mandatory on AArch64 and the other instruction sets do not exist there, so no runtime probe is needed.
+            // ruapu probes by executing instructions and catching SIGILL, which kills host processes that route
+            // hardware exceptions elsewhere (seen when loading the VapourSynth filter on macOS).
+            sse = sse2 = avx = avx2 = avx512 = fma = false;
+            rvv = lsx = lasx = msa = altivec = vsx = false;
+            neon = true;
+#else
             ruapu_init();
             sse = ruapu_supports("sse");
             sse2 = ruapu_supports("sse2");
@@ -46,6 +54,7 @@ namespace ac::core::simd::detail
             msa = ruapu_supports("msa");
             altivec = ruapu_supports("altivec");
             vsx = ruapu_supports("vsx");
+#endif
         }
     };
 }
