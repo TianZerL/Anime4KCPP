@@ -20,6 +20,7 @@ namespace ac::core::detail
             if (typeString == "auto") return -1;
             if (typeString == "opencl") return Processor::OpenCL;
             if (typeString == "cuda") return Processor::CUDA;
+            if (typeString == "metal") return Processor::Metal;
         }
         return Processor::CPU;
     }
@@ -298,11 +299,19 @@ std::shared_ptr<ac::core::Processor> ac::core::Processor::create(const char* typ
         case ac::core::Processor::CUDA:
             return ac::core::Processor::create<ac::core::Processor::CUDA>(device, model);
 #   endif
+#   ifdef AC_CORE_WITH_METAL
+        case ac::core::Processor::Metal:
+            return ac::core::Processor::create<ac::core::Processor::Metal>(device, model);
+#   endif
         default: // auto
         {
             std::shared_ptr<ac::core::Processor> processor{};
 #   ifdef AC_CORE_WITH_CUDA
             processor = ac::core::Processor::create<ac::core::Processor::CUDA>(-1, model);
+            if (processor->ok()) return processor;
+#   endif
+#   ifdef AC_CORE_WITH_METAL
+            processor = ac::core::Processor::create<ac::core::Processor::Metal>(-1, model);
             if (processor->ok()) return processor;
 #   endif
 #   ifdef AC_CORE_WITH_OPENCL
@@ -326,6 +335,9 @@ const char* ac::core::Processor::listInfo()
 #       endif
 #       ifdef AC_CORE_WITH_CUDA
             .append(ac::core::Processor::info<ac::core::Processor::CUDA>())
+#       endif
+#       ifdef AC_CORE_WITH_METAL
+            .append(ac::core::Processor::info<ac::core::Processor::Metal>())
 #       endif
             ;
     }();

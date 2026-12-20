@@ -50,6 +50,7 @@ option(AC_SHARED_LIB "build as a shared library" OFF)
 option(AC_CORE_WITH_EIGEN3 "build core with eigen3" OFF)
 option(AC_CORE_WITH_OPENCL "build core with opencl" OFF)
 option(AC_CORE_WITH_CUDA "build core with cuda" OFF)
+option(AC_CORE_WITH_METAL "build core with metal (Apple platforms)" OFF)
 option(AC_CORE_WITH_FPNG "build core with fpng" ON)
 if ((CMAKE_SYSTEM_NAME STREQUAL "Windows") OR
     (CMAKE_SYSTEM_NAME STREQUAL "Linux") OR
