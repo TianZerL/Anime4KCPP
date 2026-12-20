@@ -288,6 +288,12 @@ namespace ac::specs
             "NVIDIA GPU acceleration requiring Compute Capability 5.0+."
         },
 #   endif
+#   ifdef AC_CORE_WITH_METAL
+        {
+            "metal",
+            "Apple GPU acceleration through Metal."
+        },
+#   endif
     };
 }
 

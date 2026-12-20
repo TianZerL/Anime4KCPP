@@ -9,7 +9,8 @@ enum ACProcessorType
 {
     AC_PROCESSOR_CPU    = 0,
     AC_PROCESSOR_OPENCL = 1,
-    AC_PROCESSOR_CUDA   = 2
+    AC_PROCESSOR_CUDA   = 2,
+    AC_PROCESSOR_METAL  = 3
 };
 
 typedef struct ACProcessor
