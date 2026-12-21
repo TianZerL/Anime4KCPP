@@ -1,5 +1,7 @@
-#define RUAPU_IMPLEMENTATION
-#include "ruapu.h"
+#ifdef AC_CORE_WITH_RUAPU
+#   define RUAPU_IMPLEMENTATION
+#   include "ruapu.h"
+#endif
 
 #include "AC/Core/SIMD.hpp"
 
@@ -32,6 +34,7 @@ namespace ac::core::simd::detail
     private:
         ISA() noexcept
         {
+#       ifdef AC_CORE_WITH_RUAPU
             ruapu_init();
             sse = ruapu_supports("sse");
             sse2 = ruapu_supports("sse2");
@@ -46,6 +49,30 @@ namespace ac::core::simd::detail
             msa = ruapu_supports("msa");
             altivec = ruapu_supports("altivec");
             vsx = ruapu_supports("vsx");
+#       else
+#       if defined(__x86_64__) || defined(__amd64__) || defined(_M_X64) || defined(_M_AMD64)
+            sse = true;
+            sse2 = true;
+#       else
+            sse = false;
+            sse2 = false;
+#       endif
+            avx = false;
+            avx2 = false;
+            avx512 = false;
+            fma = false;
+#       if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
+            neon = true;
+#       else
+            neon = false;
+#       endif
+            rvv = false;
+            lsx = false;
+            lasx = false;
+            msa = false;
+            altivec = false;
+            vsx = false;
+#       endif
         }
     };
 }

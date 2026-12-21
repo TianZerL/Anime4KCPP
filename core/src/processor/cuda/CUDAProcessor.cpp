@@ -101,10 +101,11 @@ namespace ac::core::cuda
     public:
         cudaError_t init(const Context& ctx) noexcept
         {
-            cudaError_t err = cudaSuccess;
-
             deviceId = ctx.id;
             memoryPoolsSupported = ctx.memoryPoolsSupported;
+
+            cudaError_t err = cudaSetDevice(deviceId); if (err != cudaSuccess) return err;
+
             if (memoryPoolsSupported)
             {
                 deviceMalloc = deviceMallocAsync;
@@ -128,7 +129,7 @@ namespace ac::core::cuda
         }
         cudaError_t deinit() const noexcept
         {
-            cudaError_t err = cudaSuccess;
+            cudaError_t err = cudaSetDevice(deviceId); if (err != cudaSuccess) return err;
 
             if (memoryPoolsSupported)
             {
@@ -142,11 +143,12 @@ namespace ac::core::cuda
 
         cudaError_t allocate(void** const devPtr, const std::size_t size, const cudaStream_t stream) const noexcept
         {
+            auto err = cudaSetDevice(deviceId); if (err != cudaSuccess) return err;
             return deviceMalloc(devPtr, size, stream);
         }
         cudaError_t deallocate(void** const devPtr, const cudaStream_t stream) const noexcept
         {
-            auto err = cudaSuccess;
+            auto err = cudaSetDevice(deviceId); if (err != cudaSuccess) return err;
             if (devPtr && *devPtr)
             {
                 err = deviceFree(*devPtr, stream);
@@ -240,15 +242,16 @@ namespace ac::core::cuda
             else
             {
                 int deviceCount = static_cast<int>(ContextList.size());
+                int contextIdx = 0;
                 if (!(device >= 0 && device < deviceCount))
                 {
-                    idx = 0;
                     for (int i = 0; i < deviceCount; i++)
-                        if (ContextList[i].performanceScore > ContextList[idx].performanceScore)
-                            idx = i;
+                        if (ContextList[i].performanceScore > ContextList[contextIdx].performanceScore)
+                            contextIdx = i;
                 }
-                else idx = device;
-                context = ContextList[idx];
+                else contextIdx = device;
+                context = ContextList[contextIdx];
+                idx = context.id;
                 err = allocator.init(context);
             }
         };

@@ -26,7 +26,7 @@ namespace ac::core::cpu
     private:
         static AC_FORCE_INLINE float hsum(const float32x4_t& v) noexcept
         {
-#       if defined(__aarch64__) || defined(_M_ARM64)
+#       if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
             return vaddvq_f32(v);
 #       else
             float32x2_t x64 = vadd_f32(vget_low_f32(v), vget_high_f32(v));

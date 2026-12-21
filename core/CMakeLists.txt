@@ -21,8 +21,10 @@ if(NOT AC_CORE_VERSION_STR)
 endif()
 
 # third-party
-include(${DEPENDENCY_DIR}/ruapu.cmake)
 include(${DEPENDENCY_DIR}/stb.cmake)
+if(AC_CORE_WITH_RUAPU)
+    include(${DEPENDENCY_DIR}/ruapu.cmake)
+endif()
 if(AC_CORE_WITH_FPNG)
     include(${DEPENDENCY_DIR}/fpng.cmake)
 endif()
@@ -261,8 +263,8 @@ endif()
 
 target_link_libraries(ac PRIVATE
     ac_util_misc ac_util_threads ac_util_parallel
-    dep::ruapu
     dep::stb
+    $<$<BOOL:${AC_CORE_WITH_RUAPU}>:dep::ruapu>
     $<$<BOOL:${AC_CORE_WITH_FPNG}>:dep::fpng>
     $<$<BOOL:${AC_CORE_WITH_HALF}>:dep::half>
     $<$<BOOL:${AC_CORE_WITH_EIGEN3}>:dep::eigen3>
@@ -320,6 +322,7 @@ target_compile_definitions(ac PUBLIC
     $<$<BOOL:${AC_CORE_HAVE_ARM_FP16}>:AC_CORE_HAVE_ARM_FP16>
     $<$<BOOL:${AC_CORE_WITH_HALF}>:AC_CORE_WITH_HALF>
     $<$<BOOL:${AC_CORE_WITH_FPNG}>:AC_CORE_WITH_FPNG>
+    $<$<BOOL:${AC_CORE_WITH_RUAPU}>:AC_CORE_WITH_RUAPU>
 
     AC_CORE_MALLOC_ALIGN=$<IF:$<BOOL:${AC_CORE_WITH_AVX512}>,64,$<IF:$<BOOL:${AC_CORE_WITH_AVX}>,32,16>>
     AC_CORE_PARAM_ALIGN=$<IF:$<BOOL:${AC_CORE_WITH_AVX512}>,64,$<IF:$<BOOL:${AC_CORE_WITH_AVX}>,32,16>>
