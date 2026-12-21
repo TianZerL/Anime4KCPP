@@ -40,7 +40,7 @@ namespace ac::core::cpu
             {
                 vfloat32m8_t r1 = __riscv_vle32_v_f32m8(v1 + count * vstep, remain);
                 vfloat32m8_t r2 = __riscv_vle32_v_f32m8(v2 + count * vstep, remain);
-                s = __riscv_vfmacc_vv_f32m8(s, r1, r2, remain);
+                s = __riscv_vfmacc_vv_f32m8_tu(s, r1, r2, remain);
             }
 
             return __riscv_vfmv_f_s_f32m1_f32(__riscv_vfredusum_vs_f32m8_f32m1(s, __riscv_vfmv_v_f_f32m1(0.0f, 1), vstep));
@@ -118,7 +118,7 @@ namespace ac::core::cpu
                         {
                             vfloat32m4_t r = __riscv_vle32_v_f32m4(rptr[p] + count * vstep, remain);
                             vfloat32m4_t k = __riscv_vle32_v_f32m4(kptr + count * vstep, remain);
-                            s = __riscv_vfmacc_vv_f32m4(s, r, k, remain);
+                            s = __riscv_vfmacc_vv_f32m4_tu(s, r, k, remain);
                         }
                     }
                     out[n] = __riscv_vfmv_f_s_f32m1_f32(__riscv_vfredusum_vs_f32m4_f32m1(s, __riscv_vfmv_v_f_f32m1(0.0f, 1), vstep)) + biases[n];
