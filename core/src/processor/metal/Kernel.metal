@@ -95,7 +95,7 @@ kernel void conv_cin1(
     }
 }
 
-template<int cin, int cout, int act, int residual, int postactive>
+template<int cin, int cout, int act, bool residual>
 kernel void conv(
     device const half* const src [[buffer(0)]],
     device half* const dst [[buffer(1)]],
@@ -116,15 +116,13 @@ kernel void conv(
     device const half* const rptr = res + y * p.res1Stride + x * cout;
     for (int n = 0; n < cout; n++)
     {
-        float v = s[n];
-        if (!postactive) v = ac::activate<act>(v, n, alphas);
+        float v = ac::activate<act>(s[n], n, alphas);
         if (residual) v = v * p.scale1 + static_cast<float>(rptr[n]); // res may alias dst: this pixel is read before it is written
-        if (postactive) v = ac::activate<act>(v, n, alphas);
         out[n] = static_cast<half>(v);
     }
 }
 
-template<int c, int act1, int residual1, int postactive1, int act2, int residual2, int postactive2>
+template<int c, int act1, bool residual1, bool postactive1, int act2, bool residual2, bool postactive2>
 kernel void conv3x3_conv1x1(
     device const half* const src [[buffer(0)]],
     device half* const dst [[buffer(1)]],
@@ -175,7 +173,7 @@ kernel void conv3x3_conv1x1(
 }
 
 // 4 outputs shuffled into a 2x2 block; with add the source pixel (nearest neighbour) is added
-template<typename OUT, int cin, int add>
+template<typename OUT, int cin, bool add>
 kernel void conv_pixelshuffle(
     device const half* const src [[buffer(0)]],
     device OUT* const dst [[buffer(1)]],
@@ -229,53 +227,78 @@ kernel void conv_deconv2x2(
     }
 }
 
-#define AC_CONV_CIN1(T, TN, K, C, A) \
-    template [[host_name("conv_cin1_" #TN "_k" #K "_c" #C "_" #A)]] kernel void conv_cin1<T, K, C, A>( \
-        device const T* const, device half* const, constant float* const, constant float* const, constant float* const, \
-        constant ac::Params&, const uint2);
-#define AC_CONV_CIN1_ALL(TN, T) \
-    AC_CONV_CIN1(T, TN, 3, 8, 1) AC_CONV_CIN1(T, TN, 3, 8, 2) AC_CONV_CIN1(T, TN, 3, 8, 0) \
-    AC_CONV_CIN1(T, TN, 3, 16, 0) AC_CONV_CIN1(T, TN, 3, 32, 0) AC_CONV_CIN1(T, TN, 5, 8, 0) AC_CONV_CIN1(T, TN, 5, 16, 0)
-AC_CONV_CIN1_ALL(u8, uchar)
-AC_CONV_CIN1_ALL(u16, ushort)
-AC_CONV_CIN1_ALL(f16, half)
-AC_CONV_CIN1_ALL(f32, float)
+// Named instances, the names follow the layers of the OpenCL and CUDA processors.
+// Kernels that read the source or write the destination image exist once per element type.
 
-#define AC_CONV(CI, CO, A, R, P) \
-    template [[host_name("conv_c" #CI "_c" #CO "_" #A #R #P)]] kernel void conv<CI, CO, A, R, P>( \
-        device const half* const, device half* const, constant float* const, constant float* const, constant float* const, \
-        device const half* const, constant ac::Params&, const uint2);
-AC_CONV(8, 8, 1, 0, 0)
-AC_CONV(8, 8, 2, 0, 0)
-AC_CONV(8, 8, 0, 1, 0)
-AC_CONV(16, 16, 1, 0, 0)
-AC_CONV(16, 16, 2, 0, 0)
-AC_CONV(16, 16, 0, 1, 0)
-AC_CONV(32, 32, 1, 0, 0)
-AC_CONV(32, 32, 0, 1, 0)
+template [[host_name("conv3x3_1to8_relu_uint8")]] kernel decltype(conv_cin1<uchar, 3, 8, ac::RELU>) conv_cin1<uchar, 3, 8, ac::RELU>;
+template [[host_name("conv3x3_1to8_relu_uint16")]] kernel decltype(conv_cin1<ushort, 3, 8, ac::RELU>) conv_cin1<ushort, 3, 8, ac::RELU>;
+template [[host_name("conv3x3_1to8_relu_float16")]] kernel decltype(conv_cin1<half, 3, 8, ac::RELU>) conv_cin1<half, 3, 8, ac::RELU>;
+template [[host_name("conv3x3_1to8_relu_float32")]] kernel decltype(conv_cin1<float, 3, 8, ac::RELU>) conv_cin1<float, 3, 8, ac::RELU>;
 
-#define AC_CONV3X3_CONV1X1(C, A1, R1, P1, A2, R2, P2) \
-    template [[host_name("conv3x3_conv1x1_c" #C "_" #A1 #R1 #P1 "_" #A2 #R2 #P2)]] kernel void conv3x3_conv1x1<C, A1, R1, P1, A2, R2, P2>( \
-        device const half* const, device half* const, \
-        constant float* const, constant float* const, constant float* const, \
-        constant float* const, constant float* const, constant float* const, \
-        device const half* const, device const half* const, constant ac::Params&, const uint2);
-AC_CONV3X3_CONV1X1(8, 0, 1, 0, 2, 1, 0)
-AC_CONV3X3_CONV1X1(8, 2, 0, 0, 2, 1, 1)
-AC_CONV3X3_CONV1X1(16, 2, 0, 0, 2, 1, 1)
+template [[host_name("conv3x3_1to8_prelu_uint8")]] kernel decltype(conv_cin1<uchar, 3, 8, ac::PRELU>) conv_cin1<uchar, 3, 8, ac::PRELU>;
+template [[host_name("conv3x3_1to8_prelu_uint16")]] kernel decltype(conv_cin1<ushort, 3, 8, ac::PRELU>) conv_cin1<ushort, 3, 8, ac::PRELU>;
+template [[host_name("conv3x3_1to8_prelu_float16")]] kernel decltype(conv_cin1<half, 3, 8, ac::PRELU>) conv_cin1<half, 3, 8, ac::PRELU>;
+template [[host_name("conv3x3_1to8_prelu_float32")]] kernel decltype(conv_cin1<float, 3, 8, ac::PRELU>) conv_cin1<float, 3, 8, ac::PRELU>;
 
-#define AC_CONV_PIXELSHUFFLE(T, TN, CI, ADD) \
-    template [[host_name("conv_pixelshuffle_" #TN "_c" #CI "_" #ADD)]] kernel void conv_pixelshuffle<T, CI, ADD>( \
-        device const half* const, device T* const, constant float* const, constant float* const, \
-        device const T* const, constant ac::Params&, const uint2);
-#define AC_CONV_DECONV2X2(T, TN) \
-    template [[host_name("conv_deconv2x2_" #TN)]] kernel void conv_deconv2x2<T>( \
-        device const half* const, device T* const, constant float* const, constant float* const, constant float* const, \
-        constant ac::Params&, const uint2);
-#define AC_OUTPUT_ALL(TN, T) \
-    AC_CONV_PIXELSHUFFLE(T, TN, 8, 1) AC_CONV_PIXELSHUFFLE(T, TN, 8, 0) AC_CONV_PIXELSHUFFLE(T, TN, 16, 0) \
-    AC_CONV_PIXELSHUFFLE(T, TN, 32, 0) AC_CONV_DECONV2X2(T, TN)
-AC_OUTPUT_ALL(u8, uchar)
-AC_OUTPUT_ALL(u16, ushort)
-AC_OUTPUT_ALL(f16, half)
-AC_OUTPUT_ALL(f32, float)
+template [[host_name("conv3x3_1to8_identity_uint8")]] kernel decltype(conv_cin1<uchar, 3, 8, ac::IDENTITY>) conv_cin1<uchar, 3, 8, ac::IDENTITY>;
+template [[host_name("conv3x3_1to8_identity_uint16")]] kernel decltype(conv_cin1<ushort, 3, 8, ac::IDENTITY>) conv_cin1<ushort, 3, 8, ac::IDENTITY>;
+template [[host_name("conv3x3_1to8_identity_float16")]] kernel decltype(conv_cin1<half, 3, 8, ac::IDENTITY>) conv_cin1<half, 3, 8, ac::IDENTITY>;
+template [[host_name("conv3x3_1to8_identity_float32")]] kernel decltype(conv_cin1<float, 3, 8, ac::IDENTITY>) conv_cin1<float, 3, 8, ac::IDENTITY>;
+
+template [[host_name("conv3x3_1to16_identity_uint8")]] kernel decltype(conv_cin1<uchar, 3, 16, ac::IDENTITY>) conv_cin1<uchar, 3, 16, ac::IDENTITY>;
+template [[host_name("conv3x3_1to16_identity_uint16")]] kernel decltype(conv_cin1<ushort, 3, 16, ac::IDENTITY>) conv_cin1<ushort, 3, 16, ac::IDENTITY>;
+template [[host_name("conv3x3_1to16_identity_float16")]] kernel decltype(conv_cin1<half, 3, 16, ac::IDENTITY>) conv_cin1<half, 3, 16, ac::IDENTITY>;
+template [[host_name("conv3x3_1to16_identity_float32")]] kernel decltype(conv_cin1<float, 3, 16, ac::IDENTITY>) conv_cin1<float, 3, 16, ac::IDENTITY>;
+
+template [[host_name("conv3x3_1to32_identity_uint8")]] kernel decltype(conv_cin1<uchar, 3, 32, ac::IDENTITY>) conv_cin1<uchar, 3, 32, ac::IDENTITY>;
+template [[host_name("conv3x3_1to32_identity_uint16")]] kernel decltype(conv_cin1<ushort, 3, 32, ac::IDENTITY>) conv_cin1<ushort, 3, 32, ac::IDENTITY>;
+template [[host_name("conv3x3_1to32_identity_float16")]] kernel decltype(conv_cin1<half, 3, 32, ac::IDENTITY>) conv_cin1<half, 3, 32, ac::IDENTITY>;
+template [[host_name("conv3x3_1to32_identity_float32")]] kernel decltype(conv_cin1<float, 3, 32, ac::IDENTITY>) conv_cin1<float, 3, 32, ac::IDENTITY>;
+
+template [[host_name("conv5x5_1to8_identity_uint8")]] kernel decltype(conv_cin1<uchar, 5, 8, ac::IDENTITY>) conv_cin1<uchar, 5, 8, ac::IDENTITY>;
+template [[host_name("conv5x5_1to8_identity_uint16")]] kernel decltype(conv_cin1<ushort, 5, 8, ac::IDENTITY>) conv_cin1<ushort, 5, 8, ac::IDENTITY>;
+template [[host_name("conv5x5_1to8_identity_float16")]] kernel decltype(conv_cin1<half, 5, 8, ac::IDENTITY>) conv_cin1<half, 5, 8, ac::IDENTITY>;
+template [[host_name("conv5x5_1to8_identity_float32")]] kernel decltype(conv_cin1<float, 5, 8, ac::IDENTITY>) conv_cin1<float, 5, 8, ac::IDENTITY>;
+
+template [[host_name("conv5x5_1to16_identity_uint8")]] kernel decltype(conv_cin1<uchar, 5, 16, ac::IDENTITY>) conv_cin1<uchar, 5, 16, ac::IDENTITY>;
+template [[host_name("conv5x5_1to16_identity_uint16")]] kernel decltype(conv_cin1<ushort, 5, 16, ac::IDENTITY>) conv_cin1<ushort, 5, 16, ac::IDENTITY>;
+template [[host_name("conv5x5_1to16_identity_float16")]] kernel decltype(conv_cin1<half, 5, 16, ac::IDENTITY>) conv_cin1<half, 5, 16, ac::IDENTITY>;
+template [[host_name("conv5x5_1to16_identity_float32")]] kernel decltype(conv_cin1<float, 5, 16, ac::IDENTITY>) conv_cin1<float, 5, 16, ac::IDENTITY>;
+
+template [[host_name("conv3x3_8to8_relu")]] kernel decltype(conv<8, 8, ac::RELU, false>) conv<8, 8, ac::RELU, false>;
+template [[host_name("conv3x3_8to8_prelu")]] kernel decltype(conv<8, 8, ac::PRELU, false>) conv<8, 8, ac::PRELU, false>;
+template [[host_name("conv3x3_8to8_identity_residual")]] kernel decltype(conv<8, 8, ac::IDENTITY, true>) conv<8, 8, ac::IDENTITY, true>;
+template [[host_name("conv3x3_16to16_relu")]] kernel decltype(conv<16, 16, ac::RELU, false>) conv<16, 16, ac::RELU, false>;
+template [[host_name("conv3x3_16to16_prelu")]] kernel decltype(conv<16, 16, ac::PRELU, false>) conv<16, 16, ac::PRELU, false>;
+template [[host_name("conv3x3_16to16_identity_add")]] kernel decltype(conv<16, 16, ac::IDENTITY, true>) conv<16, 16, ac::IDENTITY, true>;
+template [[host_name("conv3x3_32to32_relu")]] kernel decltype(conv<32, 32, ac::RELU, false>) conv<32, 32, ac::RELU, false>;
+template [[host_name("conv3x3_32to32_identity_add")]] kernel decltype(conv<32, 32, ac::IDENTITY, true>) conv<32, 32, ac::IDENTITY, true>;
+
+template [[host_name("conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add")]] kernel decltype(conv3x3_conv1x1<8, ac::IDENTITY, true, false, ac::PRELU, true, false>) conv3x3_conv1x1<8, ac::IDENTITY, true, false, ac::PRELU, true, false>;
+template [[host_name("conv3x3_8to8_prelu_conv1x1_8to8_add_prelu")]] kernel decltype(conv3x3_conv1x1<8, ac::PRELU, false, false, ac::PRELU, true, true>) conv3x3_conv1x1<8, ac::PRELU, false, false, ac::PRELU, true, true>;
+template [[host_name("conv3x3_16to16_prelu_conv1x1_16to16_add_prelu")]] kernel decltype(conv3x3_conv1x1<16, ac::PRELU, false, false, ac::PRELU, true, true>) conv3x3_conv1x1<16, ac::PRELU, false, false, ac::PRELU, true, true>;
+
+template [[host_name("conv3x3_8to4_identity_pixelshuffle_4to1_add_uint8")]] kernel decltype(conv_pixelshuffle<uchar, 8, true>) conv_pixelshuffle<uchar, 8, true>;
+template [[host_name("conv3x3_8to4_identity_pixelshuffle_4to1_add_uint16")]] kernel decltype(conv_pixelshuffle<ushort, 8, true>) conv_pixelshuffle<ushort, 8, true>;
+template [[host_name("conv3x3_8to4_identity_pixelshuffle_4to1_add_float16")]] kernel decltype(conv_pixelshuffle<half, 8, true>) conv_pixelshuffle<half, 8, true>;
+template [[host_name("conv3x3_8to4_identity_pixelshuffle_4to1_add_float32")]] kernel decltype(conv_pixelshuffle<float, 8, true>) conv_pixelshuffle<float, 8, true>;
+
+template [[host_name("conv3x3_8to4_identity_pixelshuffle_4to1_uint8")]] kernel decltype(conv_pixelshuffle<uchar, 8, false>) conv_pixelshuffle<uchar, 8, false>;
+template [[host_name("conv3x3_8to4_identity_pixelshuffle_4to1_uint16")]] kernel decltype(conv_pixelshuffle<ushort, 8, false>) conv_pixelshuffle<ushort, 8, false>;
+template [[host_name("conv3x3_8to4_identity_pixelshuffle_4to1_float16")]] kernel decltype(conv_pixelshuffle<half, 8, false>) conv_pixelshuffle<half, 8, false>;
+template [[host_name("conv3x3_8to4_identity_pixelshuffle_4to1_float32")]] kernel decltype(conv_pixelshuffle<float, 8, false>) conv_pixelshuffle<float, 8, false>;
+
+template [[host_name("conv3x3_16to4_identity_pixelshuffle_4to1_uint8")]] kernel decltype(conv_pixelshuffle<uchar, 16, false>) conv_pixelshuffle<uchar, 16, false>;
+template [[host_name("conv3x3_16to4_identity_pixelshuffle_4to1_uint16")]] kernel decltype(conv_pixelshuffle<ushort, 16, false>) conv_pixelshuffle<ushort, 16, false>;
+template [[host_name("conv3x3_16to4_identity_pixelshuffle_4to1_float16")]] kernel decltype(conv_pixelshuffle<half, 16, false>) conv_pixelshuffle<half, 16, false>;
+template [[host_name("conv3x3_16to4_identity_pixelshuffle_4to1_float32")]] kernel decltype(conv_pixelshuffle<float, 16, false>) conv_pixelshuffle<float, 16, false>;
+
+template [[host_name("conv3x3_32to4_identity_pixelshuffle_4to1_uint8")]] kernel decltype(conv_pixelshuffle<uchar, 32, false>) conv_pixelshuffle<uchar, 32, false>;
+template [[host_name("conv3x3_32to4_identity_pixelshuffle_4to1_uint16")]] kernel decltype(conv_pixelshuffle<ushort, 32, false>) conv_pixelshuffle<ushort, 32, false>;
+template [[host_name("conv3x3_32to4_identity_pixelshuffle_4to1_float16")]] kernel decltype(conv_pixelshuffle<half, 32, false>) conv_pixelshuffle<half, 32, false>;
+template [[host_name("conv3x3_32to4_identity_pixelshuffle_4to1_float32")]] kernel decltype(conv_pixelshuffle<float, 32, false>) conv_pixelshuffle<float, 32, false>;
+
+template [[host_name("conv3x3_8to8_relu_deconv2x2_8to1_uint8")]] kernel decltype(conv_deconv2x2<uchar>) conv_deconv2x2<uchar>;
+template [[host_name("conv3x3_8to8_relu_deconv2x2_8to1_uint16")]] kernel decltype(conv_deconv2x2<ushort>) conv_deconv2x2<ushort>;
+template [[host_name("conv3x3_8to8_relu_deconv2x2_8to1_float16")]] kernel decltype(conv_deconv2x2<half>) conv_deconv2x2<half>;
+template [[host_name("conv3x3_8to8_relu_deconv2x2_8to1_float32")]] kernel decltype(conv_deconv2x2<float>) conv_deconv2x2<float>;

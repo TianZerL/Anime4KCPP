@@ -2,8 +2,8 @@
 #import <Metal/Metal.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "AC/Core/Image.hpp"
 #include "AC/Core/Model.hpp"
 #include "AC/Core/Processor.hpp"
 #include "AC/Util/ThreadLocal.hpp"
@@ -88,32 +89,206 @@ namespace ac::core::metal
         return library;
     }
 
-    static inline const char* typeTag(const Image::ElementType type) noexcept
+    static inline const char* typeSuffix(const Image::ElementType elementType) noexcept
     {
-        switch (type)
+        switch (elementType)
         {
-        case Image::UInt8: return "u8";
-        case Image::UInt16: return "u16";
-        case Image::Float16: return "f16";
-        default: return "f32";
+        case Image::UInt8: return "_uint8";
+        case Image::UInt16: return "_uint16";
+        case Image::Float16: return "_float16";
+        default: return "_float32";
         }
     }
 
-    // A shared buffer that only grows.
-    static inline id<MTLBuffer> buffer(id<MTLDevice> device, id<MTLBuffer> __strong& buf, const std::size_t size) noexcept
+    // Tightly packed image with interleaved channels in a shared buffer. The buffer only grows.
+    class ImageBuffer
     {
-        if (!buf || buf.length < size) buf = [device newBufferWithLength:size options:MTLResourceStorageModeShared];
-        return buf;
+    public:
+        ImageBuffer& get(
+            id<MTLDevice> device,
+            const int width,
+            const int height,
+            const int channels,
+            const Image::ElementType elementType,
+            std::string& err) noexcept
+        {
+            w = width;
+            h = height;
+            c = channels;
+            type = elementType;
+
+            if (!buf || buf.length < lineSize() * h) buf = [device newBufferWithLength:lineSize() * h options:MTLResourceStorageModeShared];
+            if (!buf) err = "cannot allocate a Metal buffer";
+
+            return *this;
+        }
+
+        id<MTLBuffer> buffer() const noexcept { return buf; }
+        int width() const noexcept { return w; }
+        int height() const noexcept { return h; }
+        int stride() const noexcept { return w * c; } // in elements
+        std::size_t lineSize() const noexcept { return static_cast<std::size_t>(stride()) * (type & 0xff); }
+
+    private:
+        id<MTLBuffer> buf = nil;
+        int w = 0;
+        int h = 0;
+        int c = 0;
+        Image::ElementType type = Image::UInt8;
+    };
+
+    static inline void copyImageHostToDevice(ImageBuffer& dst, const Image& src) noexcept
+    {
+        auto dptr = static_cast<std::uint8_t*>(dst.buffer().contents);
+        for (int y = 0; y < src.height(); y++) std::memcpy(dptr + dst.lineSize() * y, src.line(y), dst.lineSize());
+    }
+    static inline void copyImageDeviceToHost(Image& dst, const ImageBuffer& src) noexcept
+    {
+        auto sptr = static_cast<const std::uint8_t*>(src.buffer().contents);
+        for (int y = 0; y < dst.height(); y++) std::memcpy(dst.line(y), sptr + src.lineSize() * y, src.lineSize());
     }
 
-    struct Buffers
+    // One thread per source pixel.
+    static inline void dispatch(id<MTLComputeCommandEncoder> encoder, const ImageBuffer& src, id<MTLComputePipelineState> pipeline) noexcept
     {
-        id<MTLBuffer> in = nil;
-        id<MTLBuffer> tmp1 = nil;
-        id<MTLBuffer> tmp2 = nil;
-        id<MTLBuffer> feat = nil;
-        id<MTLBuffer> out = nil;
-    };
+        const NSUInteger w = 16;
+        const NSUInteger h = std::max<NSUInteger>(1, std::min<NSUInteger>(16, pipeline.maxTotalThreadsPerThreadgroup / w));
+        [encoder setComputePipelineState:pipeline];
+        [encoder dispatchThreadgroups:MTLSizeMake((src.width() + w - 1) / w, (src.height() + h - 1) / h, 1) threadsPerThreadgroup:MTLSizeMake(w, h, 1)];
+    }
+
+    // The functions below encode one kernel of Kernel.metal each. A kernel does not read the alphas or the residual image if its
+    // name has no prelu, residual or add; another buffer is bound in their place then, because Metal wants every argument bound.
+
+    static inline void conv_cin1(
+        id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> pipeline,
+        const ImageBuffer& src, const ImageBuffer& dst,
+        id<MTLBuffer> kernels, id<MTLBuffer> biases, id<MTLBuffer> alphas = nil) noexcept
+    {
+        Params params{ src.width(), src.height(), src.stride(), dst.stride(), 0, 0, 1.0f, 1.0f };
+        [encoder setBuffer:src.buffer() offset:0 atIndex:0];
+        [encoder setBuffer:dst.buffer() offset:0 atIndex:1];
+        [encoder setBuffer:kernels offset:0 atIndex:2];
+        [encoder setBuffer:biases offset:0 atIndex:3];
+        [encoder setBuffer:(alphas ? alphas : biases) offset:0 atIndex:4];
+        [encoder setBytes:&params length:sizeof(params) atIndex:5];
+        dispatch(encoder, src, pipeline);
+    }
+    static inline void conv(
+        id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> pipeline,
+        const ImageBuffer& src, const ImageBuffer& dst,
+        id<MTLBuffer> kernels, id<MTLBuffer> biases, id<MTLBuffer> alphas = nil) noexcept
+    {
+        Params params{ src.width(), src.height(), src.stride(), dst.stride(), dst.stride(), 0, 1.0f, 1.0f };
+        [encoder setBuffer:src.buffer() offset:0 atIndex:0];
+        [encoder setBuffer:dst.buffer() offset:0 atIndex:1];
+        [encoder setBuffer:kernels offset:0 atIndex:2];
+        [encoder setBuffer:biases offset:0 atIndex:3];
+        [encoder setBuffer:(alphas ? alphas : biases) offset:0 atIndex:4];
+        [encoder setBuffer:src.buffer() offset:0 atIndex:5];
+        [encoder setBytes:&params length:sizeof(params) atIndex:6];
+        dispatch(encoder, src, pipeline);
+    }
+    // The residual image may be the destination.
+    static inline void conv_residual(
+        id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> pipeline,
+        const ImageBuffer& src, const ImageBuffer& dst,
+        id<MTLBuffer> kernels, id<MTLBuffer> biases,
+        const ImageBuffer& residual, const float scale) noexcept
+    {
+        Params params{ src.width(), src.height(), src.stride(), dst.stride(), residual.stride(), 0, scale, 1.0f };
+        [encoder setBuffer:src.buffer() offset:0 atIndex:0];
+        [encoder setBuffer:dst.buffer() offset:0 atIndex:1];
+        [encoder setBuffer:kernels offset:0 atIndex:2];
+        [encoder setBuffer:biases offset:0 atIndex:3];
+        [encoder setBuffer:biases offset:0 atIndex:4];
+        [encoder setBuffer:residual.buffer() offset:0 atIndex:5];
+        [encoder setBytes:&params length:sizeof(params) atIndex:6];
+        dispatch(encoder, src, pipeline);
+    }
+    static inline void conv3x3_residual_conv1x1_add(
+        id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> pipeline,
+        const ImageBuffer& src, const ImageBuffer& dst,
+        id<MTLBuffer> kernels1, id<MTLBuffer> biases1, const ImageBuffer& residual, const float scale,
+        id<MTLBuffer> kernels2, id<MTLBuffer> biases2, id<MTLBuffer> alphas2, const ImageBuffer& feat) noexcept
+    {
+        Params params{ src.width(), src.height(), src.stride(), dst.stride(), residual.stride(), feat.stride(), scale, 1.0f };
+        [encoder setBuffer:src.buffer() offset:0 atIndex:0];
+        [encoder setBuffer:dst.buffer() offset:0 atIndex:1];
+        [encoder setBuffer:kernels1 offset:0 atIndex:2];
+        [encoder setBuffer:biases1 offset:0 atIndex:3];
+        [encoder setBuffer:biases1 offset:0 atIndex:4];
+        [encoder setBuffer:kernels2 offset:0 atIndex:5];
+        [encoder setBuffer:biases2 offset:0 atIndex:6];
+        [encoder setBuffer:alphas2 offset:0 atIndex:7];
+        [encoder setBuffer:residual.buffer() offset:0 atIndex:8];
+        [encoder setBuffer:feat.buffer() offset:0 atIndex:9];
+        [encoder setBytes:&params length:sizeof(params) atIndex:10];
+        dispatch(encoder, src, pipeline);
+    }
+    static inline void conv3x3_conv1x1_add(
+        id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> pipeline,
+        const ImageBuffer& src, const ImageBuffer& dst,
+        id<MTLBuffer> kernels1, id<MTLBuffer> biases1, id<MTLBuffer> alphas1,
+        id<MTLBuffer> kernels2, id<MTLBuffer> biases2, id<MTLBuffer> alphas2, const ImageBuffer& feat) noexcept
+    {
+        Params params{ src.width(), src.height(), src.stride(), dst.stride(), src.stride(), feat.stride(), 1.0f, 1.0f };
+        [encoder setBuffer:src.buffer() offset:0 atIndex:0];
+        [encoder setBuffer:dst.buffer() offset:0 atIndex:1];
+        [encoder setBuffer:kernels1 offset:0 atIndex:2];
+        [encoder setBuffer:biases1 offset:0 atIndex:3];
+        [encoder setBuffer:alphas1 offset:0 atIndex:4];
+        [encoder setBuffer:kernels2 offset:0 atIndex:5];
+        [encoder setBuffer:biases2 offset:0 atIndex:6];
+        [encoder setBuffer:alphas2 offset:0 atIndex:7];
+        [encoder setBuffer:src.buffer() offset:0 atIndex:8];
+        [encoder setBuffer:feat.buffer() offset:0 atIndex:9];
+        [encoder setBytes:&params length:sizeof(params) atIndex:10];
+        dispatch(encoder, src, pipeline);
+    }
+    static inline void conv_pixelshuffle(
+        id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> pipeline,
+        const ImageBuffer& src, const ImageBuffer& dst,
+        id<MTLBuffer> kernels, id<MTLBuffer> biases) noexcept
+    {
+        Params params{ src.width(), src.height(), src.stride(), dst.stride(), 0, 0, 1.0f, 1.0f };
+        [encoder setBuffer:src.buffer() offset:0 atIndex:0];
+        [encoder setBuffer:dst.buffer() offset:0 atIndex:1];
+        [encoder setBuffer:kernels offset:0 atIndex:2];
+        [encoder setBuffer:biases offset:0 atIndex:3];
+        [encoder setBuffer:dst.buffer() offset:0 atIndex:4];
+        [encoder setBytes:&params length:sizeof(params) atIndex:5];
+        dispatch(encoder, src, pipeline);
+    }
+    // The image to add needs the element type of the destination.
+    static inline void conv_pixelshuffle_add(
+        id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> pipeline,
+        const ImageBuffer& src, const ImageBuffer& dst,
+        id<MTLBuffer> kernels, id<MTLBuffer> biases, const ImageBuffer& image) noexcept
+    {
+        Params params{ src.width(), src.height(), src.stride(), dst.stride(), image.stride(), 0, 1.0f, 1.0f };
+        [encoder setBuffer:src.buffer() offset:0 atIndex:0];
+        [encoder setBuffer:dst.buffer() offset:0 atIndex:1];
+        [encoder setBuffer:kernels offset:0 atIndex:2];
+        [encoder setBuffer:biases offset:0 atIndex:3];
+        [encoder setBuffer:image.buffer() offset:0 atIndex:4];
+        [encoder setBytes:&params length:sizeof(params) atIndex:5];
+        dispatch(encoder, src, pipeline);
+    }
+    static inline void conv_deconv2x2(
+        id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> pipeline,
+        const ImageBuffer& src, const ImageBuffer& dst,
+        id<MTLBuffer> kernels1, id<MTLBuffer> biases1, id<MTLBuffer> kernels2) noexcept
+    {
+        Params params{ src.width(), src.height(), src.stride(), dst.stride(), 0, 0, 1.0f, 1.0f };
+        [encoder setBuffer:src.buffer() offset:0 atIndex:0];
+        [encoder setBuffer:dst.buffer() offset:0 atIndex:1];
+        [encoder setBuffer:kernels1 offset:0 atIndex:2];
+        [encoder setBuffer:biases1 offset:0 atIndex:3];
+        [encoder setBuffer:kernels2 offset:0 atIndex:4];
+        [encoder setBytes:&params length:sizeof(params) atIndex:5];
+        dispatch(encoder, src, pipeline);
+    }
 
     class MetalProcessorBase : public Processor
     {
@@ -171,6 +346,7 @@ namespace ac::core::metal
         }
 
     protected:
+        // On failure the error of this thread is set.
         id<MTLComputePipelineState> pipeline(const std::string& functionName) noexcept
         {
             std::lock_guard lock{ library->mtx };
@@ -193,28 +369,12 @@ namespace ac::core::metal
             library->pipelines.emplace(functionName, pso);
             return pso;
         }
-        // One thread per source pixel.
-        static void dispatch(id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> pso, const int w, const int h) noexcept
+        // Kernels that read the source or write the destination image, for the element type of that image.
+        id<MTLComputePipelineState> pipeline(const char* const functionName, const Image::ElementType elementType) noexcept
         {
-            [encoder setComputePipelineState:pso];
-            const NSUInteger tw = 16;
-            const NSUInteger th = std::max<NSUInteger>(1, std::min<NSUInteger>(16, pso.maxTotalThreadsPerThreadgroup / tw));
-            [encoder dispatchThreadgroups:MTLSizeMake((w + tw - 1) / tw, (h + th - 1) / th, 1) threadsPerThreadgroup:MTLSizeMake(tw, th, 1)];
+            return pipeline(std::string{ functionName } + typeSuffix(elementType));
         }
-        // Copies an image row by row into a tightly packed buffer.
-        static void upload(id<MTLBuffer> buf, const Image& image) noexcept
-        {
-            const std::size_t lineSize = static_cast<std::size_t>(image.width()) * image.pixelSize();
-            auto* const dst = static_cast<std::uint8_t*>(buf.contents);
-            for (int y = 0; y < image.height(); y++) std::memcpy(dst + lineSize * y, image.line(y), lineSize);
-        }
-        static void download(Image& image, id<MTLBuffer> buf) noexcept
-        {
-            const std::size_t lineSize = static_cast<std::size_t>(image.width()) * image.pixelSize();
-            const auto* const src = static_cast<const std::uint8_t*>(buf.contents);
-            for (int y = 0; y < image.height(); y++) std::memcpy(image.line(y), src + lineSize * y, lineSize);
-        }
-        bool finish(id<MTLCommandBuffer> commandBuffer) noexcept
+        void submit(id<MTLCommandBuffer> commandBuffer) noexcept
         {
             [commandBuffer commit];
             [commandBuffer waitUntilCompleted];
@@ -222,9 +382,7 @@ namespace ac::core::metal
             {
                 NSError* err = commandBuffer.error;
                 errors.local() = std::string{ "Metal command buffer failed: " } + (err ? err.localizedDescription.UTF8String : "unknown");
-                return false;
             }
-            return true;
         }
 
     protected:
@@ -234,7 +392,6 @@ namespace ac::core::metal
         std::string deviceName{};
         std::string initError{};
         util::ThreadLocal<std::string> errors{};
-        util::ThreadLocal<Buffers> buffers{};
     };
 
     template<typename Model>
@@ -264,125 +421,17 @@ namespace ac::core::metal
         ~MetalProcessorSeqCNN() noexcept override = default;
 
     protected:
-        id<MTLBuffer> kernel(const int l) const noexcept { return kernels[model.kernelIndex(l)]; }
-        id<MTLBuffer> bias(const int l) const noexcept { return biases[model.biasIndex(l)]; }
-        // Kernels without PReLU do not read the alphas; the bias buffer stands in for models without them.
-        id<MTLBuffer> alpha(const int l) const noexcept { return alphas.empty() ? bias(l) : alphas[model.alphaIndex(l)]; }
-
-        static Params params(const Image& src, const int srcC, const int dstStride, const int res1Stride = 0, const float scale1 = 1.0f, const int res2Stride = 0, const float scale2 = 1.0f) noexcept
+        id<MTLBuffer> kernel(const int l) const noexcept
         {
-            return Params{ src.width(), src.height(), src.width() * srcC, dstStride, res1Stride, res2Stride, scale1, scale2 };
+            return kernels[model.kernelIndex(l)];
         }
-
-        // conv_cin1: 1 channel source image to a cout channel half image
-        bool convCin1(id<MTLComputeCommandEncoder> encoder, const Image& src, id<MTLBuffer> in, id<MTLBuffer> out,
-            const int k, const int cout, const int act, const int l) noexcept
+        id<MTLBuffer> bias(const int l) const noexcept
         {
-            char name[64];
-            std::snprintf(name, sizeof(name), "conv_cin1_%s_k%d_c%d_%d", typeTag(src.type()), k, cout, act);
-            auto pso = pipeline(name); if (!pso) return false;
-            auto p = params(src, 1, src.width() * cout);
-            [encoder setBuffer:in offset:0 atIndex:0];
-            [encoder setBuffer:out offset:0 atIndex:1];
-            [encoder setBuffer:kernel(l) offset:0 atIndex:2];
-            [encoder setBuffer:bias(l) offset:0 atIndex:3];
-            [encoder setBuffer:alpha(l) offset:0 atIndex:4];
-            [encoder setBytes:&p length:sizeof(p) atIndex:5];
-            dispatch(encoder, pso, src.width(), src.height());
-            return true;
+            return biases[model.biasIndex(l)];
         }
-        // conv: 3x3, half images, with an optional residual (res may be the output buffer)
-        bool conv(id<MTLComputeCommandEncoder> encoder, const Image& src, id<MTLBuffer> in, id<MTLBuffer> out,
-            const int cin, const int cout, const int act, const int l, id<MTLBuffer> res = nil, const float scale = 1.0f, const bool postactive = false) noexcept
+        id<MTLBuffer> alpha(const int l) const noexcept
         {
-            char name[64];
-            std::snprintf(name, sizeof(name), "conv_c%d_c%d_%d%d%d", cin, cout, act, res ? 1 : 0, postactive ? 1 : 0);
-            auto pso = pipeline(name); if (!pso) return false;
-            auto p = params(src, cin, src.width() * cout, src.width() * cout, scale);
-            [encoder setBuffer:in offset:0 atIndex:0];
-            [encoder setBuffer:out offset:0 atIndex:1];
-            [encoder setBuffer:kernel(l) offset:0 atIndex:2];
-            [encoder setBuffer:bias(l) offset:0 atIndex:3];
-            [encoder setBuffer:alpha(l) offset:0 atIndex:4];
-            [encoder setBuffer:(res ? res : in) offset:0 atIndex:5];
-            [encoder setBytes:&p length:sizeof(p) atIndex:6];
-            dispatch(encoder, pso, src.width(), src.height());
-            return true;
-        }
-        // conv3x3 then conv1x1, c channels, each with activation and optional residual
-        bool conv3x3Conv1x1(id<MTLComputeCommandEncoder> encoder, const Image& src, id<MTLBuffer> in, id<MTLBuffer> out, const int c, const int l,
-            const int act1, id<MTLBuffer> res1, const float scale1, const bool postactive1,
-            const int act2, id<MTLBuffer> res2, const float scale2, const bool postactive2) noexcept
-        {
-            char name[64];
-            std::snprintf(name, sizeof(name), "conv3x3_conv1x1_c%d_%d%d%d_%d%d%d", c, act1, res1 ? 1 : 0, postactive1 ? 1 : 0, act2, res2 ? 1 : 0, postactive2 ? 1 : 0);
-            auto pso = pipeline(name); if (!pso) return false;
-            auto p = params(src, c, src.width() * c, src.width() * c, scale1, src.width() * c, scale2);
-            [encoder setBuffer:in offset:0 atIndex:0];
-            [encoder setBuffer:out offset:0 atIndex:1];
-            [encoder setBuffer:kernel(l) offset:0 atIndex:2];
-            [encoder setBuffer:bias(l) offset:0 atIndex:3];
-            [encoder setBuffer:alpha(l) offset:0 atIndex:4];
-            [encoder setBuffer:kernel(l + 1) offset:0 atIndex:5];
-            [encoder setBuffer:bias(l + 1) offset:0 atIndex:6];
-            [encoder setBuffer:alpha(l + 1) offset:0 atIndex:7];
-            [encoder setBuffer:(res1 ? res1 : in) offset:0 atIndex:8];
-            [encoder setBuffer:(res2 ? res2 : in) offset:0 atIndex:9];
-            [encoder setBytes:&p length:sizeof(p) atIndex:10];
-            dispatch(encoder, pso, src.width(), src.height());
-            return true;
-        }
-        // conv3x3 cin to 4 and pixel shuffle into the 2x destination, with add: plus the source image (nearest neighbour)
-        bool convPixelShuffle(id<MTLComputeCommandEncoder> encoder, const Image& src, const Image& dst, id<MTLBuffer> in, id<MTLBuffer> out,
-            const int cin, const int l, id<MTLBuffer> image = nil) noexcept
-        {
-            if (image && src.type() != dst.type())
-            {
-                errors.local() = "Metal: source and destination need the same type";
-                return false;
-            }
-            char name[64];
-            std::snprintf(name, sizeof(name), "conv_pixelshuffle_%s_c%d_%d", typeTag(dst.type()), cin, image ? 1 : 0);
-            auto pso = pipeline(name); if (!pso) return false;
-            auto p = params(src, cin, dst.width(), src.width(), 1.0f);
-            [encoder setBuffer:in offset:0 atIndex:0];
-            [encoder setBuffer:out offset:0 atIndex:1];
-            [encoder setBuffer:kernel(l) offset:0 atIndex:2];
-            [encoder setBuffer:bias(l) offset:0 atIndex:3];
-            [encoder setBuffer:(image ? image : out) offset:0 atIndex:4];
-            [encoder setBytes:&p length:sizeof(p) atIndex:5];
-            dispatch(encoder, pso, src.width(), src.height());
-            return true;
-        }
-        // conv3x3 8 to 8 with ReLU and the 2x2 deconvolution 8 to 1 into the 2x destination
-        bool convDeconv2x2(id<MTLComputeCommandEncoder> encoder, const Image& src, const Image& dst, id<MTLBuffer> in, id<MTLBuffer> out, const int l) noexcept
-        {
-            char name[64];
-            std::snprintf(name, sizeof(name), "conv_deconv2x2_%s", typeTag(dst.type()));
-            auto pso = pipeline(name); if (!pso) return false;
-            auto p = params(src, 8, dst.width());
-            [encoder setBuffer:in offset:0 atIndex:0];
-            [encoder setBuffer:out offset:0 atIndex:1];
-            [encoder setBuffer:kernel(l) offset:0 atIndex:2];
-            [encoder setBuffer:bias(l) offset:0 atIndex:3];
-            [encoder setBuffer:kernel(l + 1) offset:0 atIndex:4];
-            [encoder setBytes:&p length:sizeof(p) atIndex:5];
-            dispatch(encoder, pso, src.width(), src.height());
-            return true;
-        }
-
-        // Buffers of this thread: source, two work images of c channels, a feature image of featC channels, destination.
-        Buffers& prepare(const Image& src, const Image& dst, const int c, const int featC) noexcept
-        {
-            auto& b = buffers.local();
-            const std::size_t pixels = static_cast<std::size_t>(src.width()) * src.height();
-            buffer(dev, b.in, pixels * src.pixelSize());
-            buffer(dev, b.tmp1, pixels * c * sizeof(std::uint16_t));
-            buffer(dev, b.tmp2, pixels * c * sizeof(std::uint16_t));
-            if (featC > 0) buffer(dev, b.feat, pixels * featC * sizeof(std::uint16_t));
-            buffer(dev, b.out, static_cast<std::size_t>(dst.width()) * dst.height() * dst.pixelSize());
-            upload(b.in, src);
-            return b;
+            return alphas[model.alphaIndex(l)];
         }
 
     protected:
@@ -396,164 +445,537 @@ namespace ac::core::metal
     class MetalProcessor;
 }
 
-// Every process() below runs the layers of the CUDA processor in the same order.
-#define AC_METAL_PROCESS_BEGIN(c, featC) \
-    errors.local().clear(); \
-    @autoreleasepool \
-    { \
-        auto& b = prepare(src, dst, c, featC); \
-        id<MTLCommandBuffer> commandBuffer = [queue commandBuffer]; \
-        id<MTLComputeCommandEncoder> encoder = [commandBuffer computeCommandEncoder]; \
-        bool ok = true; \
-        id<MTLBuffer> tmpI = b.tmp2; \
-        id<MTLBuffer> tmpO = b.tmp1; \
-        int l = 0; \
-        (void)tmpI; (void)tmpO; (void)l;
-#define AC_METAL_PROCESS_END \
-        [encoder endEncoding]; \
-        if (ok && finish(commandBuffer)) download(dst, b.out); \
-    }
-
 template<>
 class ac::core::metal::MetalProcessor<ac::core::model::ACNetLegacy> : public MetalProcessorSeqCNN<model::ACNetLegacy>
 {
 public:
-    using MetalProcessorSeqCNN::MetalProcessorSeqCNN;
+    MetalProcessor(int device, const model::ACNetLegacy& model) noexcept;
+    ~MetalProcessor() noexcept override;
 
 private:
-    void process(const Image& src, Image& dst) override
+    void process(const Image& src, Image& dst) override;
+
+private:
+    util::ThreadLocal<ImageBuffer> inImageBuffers{};
+    util::ThreadLocal<ImageBuffer> tmp1ImageBuffers{};
+    util::ThreadLocal<ImageBuffer> tmp2ImageBuffers{};
+    util::ThreadLocal<ImageBuffer> outImageBuffers{};
+};
+
+ac::core::metal::MetalProcessor<ac::core::model::ACNetLegacy>::MetalProcessor(const int device, const model::ACNetLegacy& model) noexcept : MetalProcessorSeqCNN(device, model) {}
+ac::core::metal::MetalProcessor<ac::core::model::ACNetLegacy>::~MetalProcessor() noexcept = default;
+
+void ac::core::metal::MetalProcessor<ac::core::model::ACNetLegacy>::process(const Image& src, Image& dst)
+{
+    @autoreleasepool
     {
-        AC_METAL_PROCESS_BEGIN(8, 0)
-        ok = ok && convCin1(encoder, src, b.in, tmpO, 3, 8, 1, l); l++;
+        auto& err = errors.local();
+        err.clear();
+
+        auto conv3x3_1to8_relu = pipeline("conv3x3_1to8_relu", src.type()); if (!err.empty()) return;
+        auto conv3x3_8to8_relu = pipeline("conv3x3_8to8_relu"); if (!err.empty()) return;
+        auto conv3x3_8to8_relu_deconv2x2_8to1 = pipeline("conv3x3_8to8_relu_deconv2x2_8to1", dst.type()); if (!err.empty()) return;
+
+        auto& in = inImageBuffers.local().get(dev, src.width(), src.height(), src.channels(), src.type(), err); if (!err.empty()) return;
+        auto& tmp1 = tmp1ImageBuffers.local().get(dev, src.width(), src.height(), 8, Image::Float16, err); if (!err.empty()) return;
+        auto& tmp2 = tmp2ImageBuffers.local().get(dev, src.width(), src.height(), 8, Image::Float16, err); if (!err.empty()) return;
+        auto& out = outImageBuffers.local().get(dev, dst.width(), dst.height(), dst.channels(), dst.type(), err); if (!err.empty()) return;
+
+        auto tmpI = &tmp2;
+        auto tmpO = &tmp1;
+        int l = 0;
+
+        copyImageHostToDevice(in, src);
+
+        id<MTLCommandBuffer> commandBuffer = [queue commandBuffer];
+        id<MTLComputeCommandEncoder> encoder = [commandBuffer computeCommandEncoder];
+
+        conv_cin1(encoder, conv3x3_1to8_relu, in, *tmpO, kernel(l), bias(l)); l++;
         std::swap(tmpI, tmpO);
-        for (int i = 0; ok && i < model.blocks() - 1; i++)
+        for (int i = 0; i < model.blocks() - 1; i++)
         {
-            ok = conv(encoder, src, tmpI, tmpO, 8, 8, 1, l); l++;
+            conv(encoder, conv3x3_8to8_relu, *tmpI, *tmpO, kernel(l), bias(l)); l++;
             std::swap(tmpI, tmpO);
         }
-        ok = ok && convDeconv2x2(encoder, src, dst, tmpI, b.out, l);
-        AC_METAL_PROCESS_END
+        conv_deconv2x2(encoder, conv3x3_8to8_relu_deconv2x2_8to1, *tmpI, out, kernel(l), bias(l), kernel(l + 1));
+
+        [encoder endEncoding];
+        submit(commandBuffer); if (!err.empty()) return;
+
+        copyImageDeviceToHost(dst, out);
     }
-};
+}
+
+template<>
+AC_CORE_EXPORT std::shared_ptr<ac::core::Processor> ac::core::Processor::create<ac::core::Processor::Metal, ac::core::model::ACNetLegacy>(const int idx, const model::ACNetLegacy& model)
+{
+    return std::make_shared<metal::MetalProcessor<model::ACNetLegacy>>(idx, model);
+}
+
 
 template<>
 class ac::core::metal::MetalProcessor<ac::core::model::ACNet<8>> : public MetalProcessorSeqCNN<model::ACNet<8>>
 {
 public:
-    using MetalProcessorSeqCNN::MetalProcessorSeqCNN;
+    MetalProcessor(int device, const model::ACNet<8>& model) noexcept;
+    ~MetalProcessor() noexcept override;
 
 private:
-    void process(const Image& src, Image& dst) override
+    void process(const Image& src, Image& dst) override;
+
+private:
+    util::ThreadLocal<ImageBuffer> inImageBuffers{};
+    util::ThreadLocal<ImageBuffer> tmp1ImageBuffers{};
+    util::ThreadLocal<ImageBuffer> tmp2ImageBuffers{};
+    util::ThreadLocal<ImageBuffer> outImageBuffers{};
+};
+
+ac::core::metal::MetalProcessor<ac::core::model::ACNet<8>>::MetalProcessor(const int device, const model::ACNet<8>& model) noexcept : MetalProcessorSeqCNN(device, model) {}
+ac::core::metal::MetalProcessor<ac::core::model::ACNet<8>>::~MetalProcessor() noexcept = default;
+
+void ac::core::metal::MetalProcessor<ac::core::model::ACNet<8>>::process(const Image& src, Image& dst)
+{
+    @autoreleasepool
     {
-        AC_METAL_PROCESS_BEGIN(8, 0)
-        ok = ok && convCin1(encoder, src, b.in, tmpO, 3, 8, 2, l); l++;
-        std::swap(tmpI, tmpO);
-        for (int i = 0; ok && i < model.blocks(); i++)
+        auto& err = errors.local();
+        err.clear();
+
+        if (src.type() != dst.type())
         {
-            ok = conv(encoder, src, tmpI, tmpO, 8, 8, 2, l); l++;
+            err = "source and destination need the same element type";
+            return;
+        }
+
+        auto conv3x3_1to8_prelu = pipeline("conv3x3_1to8_prelu", src.type()); if (!err.empty()) return;
+        auto conv3x3_8to8_prelu = pipeline("conv3x3_8to8_prelu"); if (!err.empty()) return;
+        auto conv3x3_8to4_identity_pixelshuffle_4to1_add = pipeline("conv3x3_8to4_identity_pixelshuffle_4to1_add", dst.type()); if (!err.empty()) return;
+
+        auto& in = inImageBuffers.local().get(dev, src.width(), src.height(), src.channels(), src.type(), err); if (!err.empty()) return;
+        auto& tmp1 = tmp1ImageBuffers.local().get(dev, src.width(), src.height(), 8, Image::Float16, err); if (!err.empty()) return;
+        auto& tmp2 = tmp2ImageBuffers.local().get(dev, src.width(), src.height(), 8, Image::Float16, err); if (!err.empty()) return;
+        auto& out = outImageBuffers.local().get(dev, dst.width(), dst.height(), dst.channels(), dst.type(), err); if (!err.empty()) return;
+
+        auto tmpI = &tmp2;
+        auto tmpO = &tmp1;
+        int l = 0;
+
+        copyImageHostToDevice(in, src);
+
+        id<MTLCommandBuffer> commandBuffer = [queue commandBuffer];
+        id<MTLComputeCommandEncoder> encoder = [commandBuffer computeCommandEncoder];
+
+        conv_cin1(encoder, conv3x3_1to8_prelu, in, *tmpO, kernel(l), bias(l), alpha(l)); l++;
+        std::swap(tmpI, tmpO);
+        for (int i = 0; i < model.blocks(); i++)
+        {
+            conv(encoder, conv3x3_8to8_prelu, *tmpI, *tmpO, kernel(l), bias(l), alpha(l)); l++;
             std::swap(tmpI, tmpO);
         }
-        ok = ok && convPixelShuffle(encoder, src, dst, tmpI, b.out, 8, l, b.in);
-        AC_METAL_PROCESS_END
+        conv_pixelshuffle_add(encoder, conv3x3_8to4_identity_pixelshuffle_4to1_add, *tmpI, out, kernel(l), bias(l), in);
+
+        [encoder endEncoding];
+        submit(commandBuffer); if (!err.empty()) return;
+
+        copyImageDeviceToHost(dst, out);
     }
-};
+}
+
+template<>
+AC_CORE_EXPORT std::shared_ptr<ac::core::Processor> ac::core::Processor::create<ac::core::Processor::Metal, ac::core::model::ACNet<8>>(const int idx, const model::ACNet<8>& model)
+{
+    return std::make_shared<metal::MetalProcessor<model::ACNet<8>>>(idx, model);
+}
+
 
 template<>
 class ac::core::metal::MetalProcessor<ac::core::model::ARNet<8>> : public MetalProcessorSeqCNN<model::ARNet<8>>
 {
 public:
-    using MetalProcessorSeqCNN::MetalProcessorSeqCNN;
+    MetalProcessor(int device, const model::ARNet<8>& model) noexcept;
+    ~MetalProcessor() noexcept override;
 
 private:
-    void process(const Image& src, Image& dst) override
-    {
-        AC_METAL_PROCESS_BEGIN(8, 8)
-        ok = ok && convCin1(encoder, src, b.in, b.feat, 3, 8, 0, l); l++;
-        ok = ok && conv(encoder, src, b.feat, b.tmp1, 8, 8, 2, l); l++;
-        ok = ok && conv(encoder, src, b.tmp1, b.tmp2, 8, 8, 0, l, b.feat, 0.2f); l++;
-        for (int i = 0; ok && i < model.blocks() - 2; i++)
-        {
-            ok = conv(encoder, src, b.tmp2, b.tmp1, 8, 8, 2, l); l++;
-            ok = ok && conv(encoder, src, b.tmp1, b.tmp2, 8, 8, 0, l, b.tmp2, 0.2f); l++;
-        }
-        ok = ok && conv(encoder, src, b.tmp2, b.tmp1, 8, 8, 2, l); l++;
-        ok = ok && conv3x3Conv1x1(encoder, src, b.tmp1, b.tmp2, 8, l, 0, b.tmp2, 0.2f, false, 2, b.feat, 1.0f, false); l += 2;
-        ok = ok && convPixelShuffle(encoder, src, dst, b.tmp2, b.out, 8, l, b.in);
-        AC_METAL_PROCESS_END
-    }
+    void process(const Image& src, Image& dst) override;
+
+private:
+    util::ThreadLocal<ImageBuffer> inImageBuffers{};
+    util::ThreadLocal<ImageBuffer> tmp1ImageBuffers{};
+    util::ThreadLocal<ImageBuffer> tmp2ImageBuffers{};
+    util::ThreadLocal<ImageBuffer> featImageBuffers{};
+    util::ThreadLocal<ImageBuffer> outImageBuffers{};
 };
 
-template<int C>
-class ac::core::metal::MetalProcessor<ac::core::model::ArtCNN<C>> : public MetalProcessorSeqCNN<model::ArtCNN<C>>
+ac::core::metal::MetalProcessor<ac::core::model::ARNet<8>>::MetalProcessor(const int device, const model::ARNet<8>& model) noexcept : MetalProcessorSeqCNN(device, model) {}
+ac::core::metal::MetalProcessor<ac::core::model::ARNet<8>>::~MetalProcessor() noexcept = default;
+
+void ac::core::metal::MetalProcessor<ac::core::model::ARNet<8>>::process(const Image& src, Image& dst)
+{
+    @autoreleasepool
+    {
+        auto& err = errors.local();
+        err.clear();
+
+        if (src.type() != dst.type())
+        {
+            err = "source and destination need the same element type";
+            return;
+        }
+
+        auto conv3x3_1to8_identity = pipeline("conv3x3_1to8_identity", src.type()); if (!err.empty()) return;
+        auto conv3x3_8to8_prelu = pipeline("conv3x3_8to8_prelu"); if (!err.empty()) return;
+        auto conv3x3_8to8_identity_residual = pipeline("conv3x3_8to8_identity_residual"); if (!err.empty()) return;
+        auto conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add = pipeline("conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add"); if (!err.empty()) return;
+        auto conv3x3_8to4_identity_pixelshuffle_4to1_add = pipeline("conv3x3_8to4_identity_pixelshuffle_4to1_add", dst.type()); if (!err.empty()) return;
+
+        auto& in = inImageBuffers.local().get(dev, src.width(), src.height(), src.channels(), src.type(), err); if (!err.empty()) return;
+        auto& tmp1 = tmp1ImageBuffers.local().get(dev, src.width(), src.height(), 8, Image::Float16, err); if (!err.empty()) return;
+        auto& tmp2 = tmp2ImageBuffers.local().get(dev, src.width(), src.height(), 8, Image::Float16, err); if (!err.empty()) return;
+        auto& feat = featImageBuffers.local().get(dev, src.width(), src.height(), 8, Image::Float16, err); if (!err.empty()) return;
+        auto& out = outImageBuffers.local().get(dev, dst.width(), dst.height(), dst.channels(), dst.type(), err); if (!err.empty()) return;
+
+        int l = 0;
+
+        copyImageHostToDevice(in, src);
+
+        id<MTLCommandBuffer> commandBuffer = [queue commandBuffer];
+        id<MTLComputeCommandEncoder> encoder = [commandBuffer computeCommandEncoder];
+
+        conv_cin1(encoder, conv3x3_1to8_identity, in, feat, kernel(l), bias(l)); l++;
+
+        conv(encoder, conv3x3_8to8_prelu, feat, tmp1, kernel(l), bias(l), alpha(l)); l++;
+        conv_residual(encoder, conv3x3_8to8_identity_residual, tmp1, tmp2, kernel(l), bias(l), feat, 0.2f); l++;
+        for (int i = 0; i < model.blocks() - 2; i++)
+        {
+            conv(encoder, conv3x3_8to8_prelu, tmp2, tmp1, kernel(l), bias(l), alpha(l)); l++;
+            conv_residual(encoder, conv3x3_8to8_identity_residual, tmp1, tmp2, kernel(l), bias(l), tmp2, 0.2f); l++;
+        }
+        conv(encoder, conv3x3_8to8_prelu, tmp2, tmp1, kernel(l), bias(l), alpha(l)); l++;
+        conv3x3_residual_conv1x1_add(encoder, conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add, tmp1, tmp2,
+            kernel(l), bias(l), tmp2, 0.2f,
+            kernel(l + 1), bias(l + 1), alpha(l + 1), feat); l += 2;
+
+        conv_pixelshuffle_add(encoder, conv3x3_8to4_identity_pixelshuffle_4to1_add, tmp2, out, kernel(l), bias(l), in);
+
+        [encoder endEncoding];
+        submit(commandBuffer); if (!err.empty()) return;
+
+        copyImageDeviceToHost(dst, out);
+    }
+}
+
+template<>
+AC_CORE_EXPORT std::shared_ptr<ac::core::Processor> ac::core::Processor::create<ac::core::Processor::Metal, ac::core::model::ARNet<8>>(const int idx, const model::ARNet<8>& model)
+{
+    return std::make_shared<metal::MetalProcessor<model::ARNet<8>>>(idx, model);
+}
+
+
+template<>
+class ac::core::metal::MetalProcessor<ac::core::model::ArtCNN<16>> : public MetalProcessorSeqCNN<model::ArtCNN<16>>
 {
 public:
-    using MetalProcessorSeqCNN<model::ArtCNN<C>>::MetalProcessorSeqCNN;
+    MetalProcessor(int device, const model::ArtCNN<16>& model) noexcept;
+    ~MetalProcessor() noexcept override;
 
 private:
-    using Base = MetalProcessorSeqCNN<model::ArtCNN<C>>;
-    using Base::errors; using Base::queue; using Base::model; using Base::prepare; using Base::convCin1; using Base::conv;
-    using Base::convPixelShuffle; using Base::finish; using Base::download;
+    void process(const Image& src, Image& dst) override;
 
-    void process(const Image& src, Image& dst) override
-    {
-        AC_METAL_PROCESS_BEGIN(C, C)
-        ok = ok && convCin1(encoder, src, b.in, b.feat, 3, C, 0, l); l++;
-        ok = ok && conv(encoder, src, b.feat, tmpO, C, C, 1, l); l++;
-        std::swap(tmpI, tmpO);
-        for (int i = 0; ok && i < model.blocks() - 1; i++)
-        {
-            ok = conv(encoder, src, tmpI, tmpO, C, C, 1, l); l++;
-            std::swap(tmpI, tmpO);
-        }
-        ok = ok && conv(encoder, src, tmpI, tmpO, C, C, 0, l, b.feat, 1.0f); l++;
-        std::swap(tmpI, tmpO);
-        ok = ok && convPixelShuffle(encoder, src, dst, tmpI, b.out, C, l);
-        AC_METAL_PROCESS_END
-    }
+private:
+    util::ThreadLocal<ImageBuffer> inImageBuffers{};
+    util::ThreadLocal<ImageBuffer> tmp1ImageBuffers{};
+    util::ThreadLocal<ImageBuffer> tmp2ImageBuffers{};
+    util::ThreadLocal<ImageBuffer> featImageBuffers{};
+    util::ThreadLocal<ImageBuffer> outImageBuffers{};
 };
 
-template<int C>
-class ac::core::metal::MetalProcessor<ac::core::model::FSRCNNX<C>> : public MetalProcessorSeqCNN<model::FSRCNNX<C>>
+ac::core::metal::MetalProcessor<ac::core::model::ArtCNN<16>>::MetalProcessor(const int device, const model::ArtCNN<16>& model) noexcept : MetalProcessorSeqCNN(device, model) {}
+ac::core::metal::MetalProcessor<ac::core::model::ArtCNN<16>>::~MetalProcessor() noexcept = default;
+
+void ac::core::metal::MetalProcessor<ac::core::model::ArtCNN<16>>::process(const Image& src, Image& dst)
+{
+    @autoreleasepool
+    {
+        auto& err = errors.local();
+        err.clear();
+
+        auto conv3x3_1to16_identity = pipeline("conv3x3_1to16_identity", src.type()); if (!err.empty()) return;
+        auto conv3x3_16to16_relu = pipeline("conv3x3_16to16_relu"); if (!err.empty()) return;
+        auto conv3x3_16to16_identity_add = pipeline("conv3x3_16to16_identity_add"); if (!err.empty()) return;
+        auto conv3x3_16to4_identity_pixelshuffle_4to1 = pipeline("conv3x3_16to4_identity_pixelshuffle_4to1", dst.type()); if (!err.empty()) return;
+
+        auto& in = inImageBuffers.local().get(dev, src.width(), src.height(), src.channels(), src.type(), err); if (!err.empty()) return;
+        auto& tmp1 = tmp1ImageBuffers.local().get(dev, src.width(), src.height(), 16, Image::Float16, err); if (!err.empty()) return;
+        auto& tmp2 = tmp2ImageBuffers.local().get(dev, src.width(), src.height(), 16, Image::Float16, err); if (!err.empty()) return;
+        auto& feat = featImageBuffers.local().get(dev, src.width(), src.height(), 16, Image::Float16, err); if (!err.empty()) return;
+        auto& out = outImageBuffers.local().get(dev, dst.width(), dst.height(), dst.channels(), dst.type(), err); if (!err.empty()) return;
+
+        auto tmpI = &tmp2;
+        auto tmpO = &tmp1;
+        int l = 0;
+
+        copyImageHostToDevice(in, src);
+
+        id<MTLCommandBuffer> commandBuffer = [queue commandBuffer];
+        id<MTLComputeCommandEncoder> encoder = [commandBuffer computeCommandEncoder];
+
+        conv_cin1(encoder, conv3x3_1to16_identity, in, feat, kernel(l), bias(l)); l++;
+
+        conv(encoder, conv3x3_16to16_relu, feat, *tmpO, kernel(l), bias(l)); l++;
+        std::swap(tmpI, tmpO);
+        for (int i = 0; i < model.blocks() - 1; i++)
+        {
+            conv(encoder, conv3x3_16to16_relu, *tmpI, *tmpO, kernel(l), bias(l)); l++;
+            std::swap(tmpI, tmpO);
+        }
+        conv_residual(encoder, conv3x3_16to16_identity_add, *tmpI, *tmpO, kernel(l), bias(l), feat, 1.0f); l++;
+        std::swap(tmpI, tmpO);
+
+        conv_pixelshuffle(encoder, conv3x3_16to4_identity_pixelshuffle_4to1, *tmpI, out, kernel(l), bias(l));
+
+        [encoder endEncoding];
+        submit(commandBuffer); if (!err.empty()) return;
+
+        copyImageDeviceToHost(dst, out);
+    }
+}
+
+template<>
+AC_CORE_EXPORT std::shared_ptr<ac::core::Processor> ac::core::Processor::create<ac::core::Processor::Metal, ac::core::model::ArtCNN<16>>(const int idx, const model::ArtCNN<16>& model)
+{
+    return std::make_shared<metal::MetalProcessor<model::ArtCNN<16>>>(idx, model);
+}
+
+
+template<>
+class ac::core::metal::MetalProcessor<ac::core::model::ArtCNN<32>> : public MetalProcessorSeqCNN<model::ArtCNN<32>>
 {
 public:
-    using MetalProcessorSeqCNN<model::FSRCNNX<C>>::MetalProcessorSeqCNN;
+    MetalProcessor(int device, const model::ArtCNN<32>& model) noexcept;
+    ~MetalProcessor() noexcept override;
 
 private:
-    using Base = MetalProcessorSeqCNN<model::FSRCNNX<C>>;
-    using Base::errors; using Base::queue; using Base::model; using Base::prepare; using Base::convCin1; using Base::conv;
-    using Base::conv3x3Conv1x1; using Base::convPixelShuffle; using Base::finish; using Base::download;
+    void process(const Image& src, Image& dst) override;
 
-    void process(const Image& src, Image& dst) override
-    {
-        AC_METAL_PROCESS_BEGIN(C, C)
-        ok = ok && convCin1(encoder, src, b.in, b.feat, 5, C, 0, l); l++;
-        ok = ok && conv(encoder, src, b.feat, tmpO, C, C, 2, l); l++;
-        std::swap(tmpI, tmpO);
-        for (int i = 0; ok && i < model.blocks() - 2; i++)
-        {
-            ok = conv(encoder, src, tmpI, tmpO, C, C, 2, l); l++;
-            std::swap(tmpI, tmpO);
-        }
-        ok = ok && conv3x3Conv1x1(encoder, src, tmpI, tmpO, C, l, 2, nil, 1.0f, false, 2, b.feat, 1.0f, true); l += 2;
-        std::swap(tmpI, tmpO);
-        ok = ok && convPixelShuffle(encoder, src, dst, tmpI, b.out, C, l);
-        AC_METAL_PROCESS_END
-    }
+private:
+    util::ThreadLocal<ImageBuffer> inImageBuffers{};
+    util::ThreadLocal<ImageBuffer> tmp1ImageBuffers{};
+    util::ThreadLocal<ImageBuffer> tmp2ImageBuffers{};
+    util::ThreadLocal<ImageBuffer> featImageBuffers{};
+    util::ThreadLocal<ImageBuffer> outImageBuffers{};
 };
 
-#define AC_METAL_CREATE(Model) \
-    template<> \
-    AC_CORE_EXPORT std::shared_ptr<ac::core::Processor> ac::core::Processor::create<ac::core::Processor::Metal, Model>(const int idx, const Model& model) \
-    { \
-        return std::make_shared<metal::MetalProcessor<Model>>(idx, model); \
+ac::core::metal::MetalProcessor<ac::core::model::ArtCNN<32>>::MetalProcessor(const int device, const model::ArtCNN<32>& model) noexcept : MetalProcessorSeqCNN(device, model) {}
+ac::core::metal::MetalProcessor<ac::core::model::ArtCNN<32>>::~MetalProcessor() noexcept = default;
+
+void ac::core::metal::MetalProcessor<ac::core::model::ArtCNN<32>>::process(const Image& src, Image& dst)
+{
+    @autoreleasepool
+    {
+        auto& err = errors.local();
+        err.clear();
+
+        auto conv3x3_1to32_identity = pipeline("conv3x3_1to32_identity", src.type()); if (!err.empty()) return;
+        auto conv3x3_32to32_relu = pipeline("conv3x3_32to32_relu"); if (!err.empty()) return;
+        auto conv3x3_32to32_identity_add = pipeline("conv3x3_32to32_identity_add"); if (!err.empty()) return;
+        auto conv3x3_32to4_identity_pixelshuffle_4to1 = pipeline("conv3x3_32to4_identity_pixelshuffle_4to1", dst.type()); if (!err.empty()) return;
+
+        auto& in = inImageBuffers.local().get(dev, src.width(), src.height(), src.channels(), src.type(), err); if (!err.empty()) return;
+        auto& tmp1 = tmp1ImageBuffers.local().get(dev, src.width(), src.height(), 32, Image::Float16, err); if (!err.empty()) return;
+        auto& tmp2 = tmp2ImageBuffers.local().get(dev, src.width(), src.height(), 32, Image::Float16, err); if (!err.empty()) return;
+        auto& feat = featImageBuffers.local().get(dev, src.width(), src.height(), 32, Image::Float16, err); if (!err.empty()) return;
+        auto& out = outImageBuffers.local().get(dev, dst.width(), dst.height(), dst.channels(), dst.type(), err); if (!err.empty()) return;
+
+        auto tmpI = &tmp2;
+        auto tmpO = &tmp1;
+        int l = 0;
+
+        copyImageHostToDevice(in, src);
+
+        id<MTLCommandBuffer> commandBuffer = [queue commandBuffer];
+        id<MTLComputeCommandEncoder> encoder = [commandBuffer computeCommandEncoder];
+
+        conv_cin1(encoder, conv3x3_1to32_identity, in, feat, kernel(l), bias(l)); l++;
+
+        conv(encoder, conv3x3_32to32_relu, feat, *tmpO, kernel(l), bias(l)); l++;
+        std::swap(tmpI, tmpO);
+        for (int i = 0; i < model.blocks() - 1; i++)
+        {
+            conv(encoder, conv3x3_32to32_relu, *tmpI, *tmpO, kernel(l), bias(l)); l++;
+            std::swap(tmpI, tmpO);
+        }
+        conv_residual(encoder, conv3x3_32to32_identity_add, *tmpI, *tmpO, kernel(l), bias(l), feat, 1.0f); l++;
+        std::swap(tmpI, tmpO);
+
+        conv_pixelshuffle(encoder, conv3x3_32to4_identity_pixelshuffle_4to1, *tmpI, out, kernel(l), bias(l));
+
+        [encoder endEncoding];
+        submit(commandBuffer); if (!err.empty()) return;
+
+        copyImageDeviceToHost(dst, out);
     }
-AC_METAL_CREATE(ac::core::model::ACNetLegacy)
-AC_METAL_CREATE(ac::core::model::ACNet<8>)
-AC_METAL_CREATE(ac::core::model::ARNet<8>)
-AC_METAL_CREATE(ac::core::model::ArtCNN<16>)
-AC_METAL_CREATE(ac::core::model::ArtCNN<32>)
-AC_METAL_CREATE(ac::core::model::FSRCNNX<8>)
-AC_METAL_CREATE(ac::core::model::FSRCNNX<16>)
+}
+
+template<>
+AC_CORE_EXPORT std::shared_ptr<ac::core::Processor> ac::core::Processor::create<ac::core::Processor::Metal, ac::core::model::ArtCNN<32>>(const int idx, const model::ArtCNN<32>& model)
+{
+    return std::make_shared<metal::MetalProcessor<model::ArtCNN<32>>>(idx, model);
+}
+
+
+template<>
+class ac::core::metal::MetalProcessor<ac::core::model::FSRCNNX<8>> : public MetalProcessorSeqCNN<model::FSRCNNX<8>>
+{
+public:
+    MetalProcessor(int device, const model::FSRCNNX<8>& model) noexcept;
+    ~MetalProcessor() noexcept override;
+
+private:
+    void process(const Image& src, Image& dst) override;
+
+private:
+    util::ThreadLocal<ImageBuffer> inImageBuffers{};
+    util::ThreadLocal<ImageBuffer> tmp1ImageBuffers{};
+    util::ThreadLocal<ImageBuffer> tmp2ImageBuffers{};
+    util::ThreadLocal<ImageBuffer> featImageBuffers{};
+    util::ThreadLocal<ImageBuffer> outImageBuffers{};
+};
+
+ac::core::metal::MetalProcessor<ac::core::model::FSRCNNX<8>>::MetalProcessor(const int device, const model::FSRCNNX<8>& model) noexcept : MetalProcessorSeqCNN(device, model) {}
+ac::core::metal::MetalProcessor<ac::core::model::FSRCNNX<8>>::~MetalProcessor() noexcept = default;
+
+void ac::core::metal::MetalProcessor<ac::core::model::FSRCNNX<8>>::process(const Image& src, Image& dst)
+{
+    @autoreleasepool
+    {
+        auto& err = errors.local();
+        err.clear();
+
+        auto conv5x5_1to8_identity = pipeline("conv5x5_1to8_identity", src.type()); if (!err.empty()) return;
+        auto conv3x3_8to8_prelu = pipeline("conv3x3_8to8_prelu"); if (!err.empty()) return;
+        auto conv3x3_8to8_prelu_conv1x1_8to8_add_prelu = pipeline("conv3x3_8to8_prelu_conv1x1_8to8_add_prelu"); if (!err.empty()) return;
+        auto conv3x3_8to4_identity_pixelshuffle_4to1 = pipeline("conv3x3_8to4_identity_pixelshuffle_4to1", dst.type()); if (!err.empty()) return;
+
+        auto& in = inImageBuffers.local().get(dev, src.width(), src.height(), src.channels(), src.type(), err); if (!err.empty()) return;
+        auto& tmp1 = tmp1ImageBuffers.local().get(dev, src.width(), src.height(), 8, Image::Float16, err); if (!err.empty()) return;
+        auto& tmp2 = tmp2ImageBuffers.local().get(dev, src.width(), src.height(), 8, Image::Float16, err); if (!err.empty()) return;
+        auto& feat = featImageBuffers.local().get(dev, src.width(), src.height(), 8, Image::Float16, err); if (!err.empty()) return;
+        auto& out = outImageBuffers.local().get(dev, dst.width(), dst.height(), dst.channels(), dst.type(), err); if (!err.empty()) return;
+
+        auto tmpI = &tmp2;
+        auto tmpO = &tmp1;
+        int l = 0;
+
+        copyImageHostToDevice(in, src);
+
+        id<MTLCommandBuffer> commandBuffer = [queue commandBuffer];
+        id<MTLComputeCommandEncoder> encoder = [commandBuffer computeCommandEncoder];
+
+        conv_cin1(encoder, conv5x5_1to8_identity, in, feat, kernel(l), bias(l)); l++;
+
+        conv(encoder, conv3x3_8to8_prelu, feat, *tmpO, kernel(l), bias(l), alpha(l)); l++;
+        std::swap(tmpI, tmpO);
+        for (int i = 0; i < model.blocks() - 2; i++)
+        {
+            conv(encoder, conv3x3_8to8_prelu, *tmpI, *tmpO, kernel(l), bias(l), alpha(l)); l++;
+            std::swap(tmpI, tmpO);
+        }
+        conv3x3_conv1x1_add(encoder, conv3x3_8to8_prelu_conv1x1_8to8_add_prelu, *tmpI, *tmpO,
+            kernel(l), bias(l), alpha(l),
+            kernel(l + 1), bias(l + 1), alpha(l + 1), feat); l += 2;
+        std::swap(tmpI, tmpO);
+
+        conv_pixelshuffle(encoder, conv3x3_8to4_identity_pixelshuffle_4to1, *tmpI, out, kernel(l), bias(l));
+
+        [encoder endEncoding];
+        submit(commandBuffer); if (!err.empty()) return;
+
+        copyImageDeviceToHost(dst, out);
+    }
+}
+
+template<>
+AC_CORE_EXPORT std::shared_ptr<ac::core::Processor> ac::core::Processor::create<ac::core::Processor::Metal, ac::core::model::FSRCNNX<8>>(const int idx, const model::FSRCNNX<8>& model)
+{
+    return std::make_shared<metal::MetalProcessor<model::FSRCNNX<8>>>(idx, model);
+}
+
+
+template<>
+class ac::core::metal::MetalProcessor<ac::core::model::FSRCNNX<16>> : public MetalProcessorSeqCNN<model::FSRCNNX<16>>
+{
+public:
+    MetalProcessor(int device, const model::FSRCNNX<16>& model) noexcept;
+    ~MetalProcessor() noexcept override;
+
+private:
+    void process(const Image& src, Image& dst) override;
+
+private:
+    util::ThreadLocal<ImageBuffer> inImageBuffers{};
+    util::ThreadLocal<ImageBuffer> tmp1ImageBuffers{};
+    util::ThreadLocal<ImageBuffer> tmp2ImageBuffers{};
+    util::ThreadLocal<ImageBuffer> featImageBuffers{};
+    util::ThreadLocal<ImageBuffer> outImageBuffers{};
+};
+
+ac::core::metal::MetalProcessor<ac::core::model::FSRCNNX<16>>::MetalProcessor(const int device, const model::FSRCNNX<16>& model) noexcept : MetalProcessorSeqCNN(device, model) {}
+ac::core::metal::MetalProcessor<ac::core::model::FSRCNNX<16>>::~MetalProcessor() noexcept = default;
+
+void ac::core::metal::MetalProcessor<ac::core::model::FSRCNNX<16>>::process(const Image& src, Image& dst)
+{
+    @autoreleasepool
+    {
+        auto& err = errors.local();
+        err.clear();
+
+        auto conv5x5_1to16_identity = pipeline("conv5x5_1to16_identity", src.type()); if (!err.empty()) return;
+        auto conv3x3_16to16_prelu = pipeline("conv3x3_16to16_prelu"); if (!err.empty()) return;
+        auto conv3x3_16to16_prelu_conv1x1_16to16_add_prelu = pipeline("conv3x3_16to16_prelu_conv1x1_16to16_add_prelu"); if (!err.empty()) return;
+        auto conv3x3_16to4_identity_pixelshuffle_4to1 = pipeline("conv3x3_16to4_identity_pixelshuffle_4to1", dst.type()); if (!err.empty()) return;
+
+        auto& in = inImageBuffers.local().get(dev, src.width(), src.height(), src.channels(), src.type(), err); if (!err.empty()) return;
+        auto& tmp1 = tmp1ImageBuffers.local().get(dev, src.width(), src.height(), 16, Image::Float16, err); if (!err.empty()) return;
+        auto& tmp2 = tmp2ImageBuffers.local().get(dev, src.width(), src.height(), 16, Image::Float16, err); if (!err.empty()) return;
+        auto& feat = featImageBuffers.local().get(dev, src.width(), src.height(), 16, Image::Float16, err); if (!err.empty()) return;
+        auto& out = outImageBuffers.local().get(dev, dst.width(), dst.height(), dst.channels(), dst.type(), err); if (!err.empty()) return;
+
+        auto tmpI = &tmp2;
+        auto tmpO = &tmp1;
+        int l = 0;
+
+        copyImageHostToDevice(in, src);
+
+        id<MTLCommandBuffer> commandBuffer = [queue commandBuffer];
+        id<MTLComputeCommandEncoder> encoder = [commandBuffer computeCommandEncoder];
+
+        conv_cin1(encoder, conv5x5_1to16_identity, in, feat, kernel(l), bias(l)); l++;
+
+        conv(encoder, conv3x3_16to16_prelu, feat, *tmpO, kernel(l), bias(l), alpha(l)); l++;
+        std::swap(tmpI, tmpO);
+        for (int i = 0; i < model.blocks() - 2; i++)
+        {
+            conv(encoder, conv3x3_16to16_prelu, *tmpI, *tmpO, kernel(l), bias(l), alpha(l)); l++;
+            std::swap(tmpI, tmpO);
+        }
+        conv3x3_conv1x1_add(encoder, conv3x3_16to16_prelu_conv1x1_16to16_add_prelu, *tmpI, *tmpO,
+            kernel(l), bias(l), alpha(l),
+            kernel(l + 1), bias(l + 1), alpha(l + 1), feat); l += 2;
+        std::swap(tmpI, tmpO);
+
+        conv_pixelshuffle(encoder, conv3x3_16to4_identity_pixelshuffle_4to1, *tmpI, out, kernel(l), bias(l));
+
+        [encoder endEncoding];
+        submit(commandBuffer); if (!err.empty()) return;
+
+        copyImageDeviceToHost(dst, out);
+    }
+}
+
+template<>
+AC_CORE_EXPORT std::shared_ptr<ac::core::Processor> ac::core::Processor::create<ac::core::Processor::Metal, ac::core::model::FSRCNNX<16>>(const int idx, const model::FSRCNNX<16>& model)
+{
+    return std::make_shared<metal::MetalProcessor<model::FSRCNNX<16>>>(idx, model);
+}
 
 template<>
 AC_CORE_EXPORT const char* ac::core::Processor::info<ac::core::Processor::Metal>()
