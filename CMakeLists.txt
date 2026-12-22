@@ -51,7 +51,23 @@ option(AC_CORE_WITH_EIGEN3 "build core with eigen3" OFF)
 option(AC_CORE_WITH_OPENCL "build core with opencl" OFF)
 option(AC_CORE_WITH_CUDA "build core with cuda" OFF)
 option(AC_CORE_WITH_FPNG "build core with fpng" ON)
-option(AC_CORE_WITH_RUAPU "enable runtime CPU feature detection via ruapu" ON)
+if ((CMAKE_SYSTEM_NAME STREQUAL "Windows") OR
+    (CMAKE_SYSTEM_NAME STREQUAL "Linux") OR
+    (CMAKE_SYSTEM_NAME MATCHES "^(FreeBSD|NetBSD|OpenBSD|DragonFly)$") OR
+    (CMAKE_SYSTEM_NAME STREQUAL "SunOS") OR
+    (CMAKE_SYSTEM_NAME STREQUAL "Android") OR
+    (CMAKE_SYSTEM_NAME STREQUAL "iOS"))
+    option(AC_CORE_WITH_RUAPU "enable runtime CPU feature detection via ruapu" ON)
+else()
+    option(AC_CORE_WITH_RUAPU "enable runtime CPU feature detection via ruapu" OFF)
+endif()
+if ((CMAKE_SYSTEM_NAME STREQUAL "Linux") OR
+    (CMAKE_SYSTEM_NAME STREQUAL "Android") OR
+    (CMAKE_SYSTEM_NAME STREQUAL "Darwin"))
+    option(AC_CORE_WITH_CPU_FEATURES "enable runtime CPU feature detection via google cpu_features" ON)
+else()
+    option(AC_CORE_WITH_CPU_FEATURES "enable runtime CPU feature detection via google cpu_features" OFF)
+endif()
 option(AC_CORE_ENABLE_FAST_MATH "enable fast math for core" OFF)
 option(AC_CORE_DISABLE_IMAGE_IO "disable image file read and write for core" OFF)
 option(AC_BUILD_CLI "build cli" ON)

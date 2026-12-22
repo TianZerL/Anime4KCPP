@@ -14,51 +14,55 @@ if(NOT TARGET dep::opencl)
             check_opencl_hpp_support(dep_opencl_SUPPORT_HPP OpenCL::OpenCL)
             if(NOT dep_opencl_SUPPORT_HPP)
                 message(STATUS "dep: system opencl sdk is incompatible, will fetch headers online, consider regenerating with 'AC_FETCH_OPENCL=TRUE' to fetch whole opencl sdk.")
-                include(FetchContent)
-                set(OPENCL_HEADERS_BUILD_TESTING OFF CACHE BOOL "OpenCL SDK option" FORCE)
-                set(OPENCL_HEADERS_BUILD_CXX_TESTS OFF CACHE BOOL "OpenCL SDK option" FORCE)
-                set(BUILD_DOCS OFF CACHE BOOL "OpenCL SDK option" FORCE)
-                set(BUILD_EXAMPLES OFF CACHE BOOL "OpenCL SDK option" FORCE)
-                set(OPENCL_CLHPP_BUILD_TESTING OFF CACHE BOOL "OpenCL SDK option" FORCE)
-                if (CMAKE_VERSION VERSION_LESS 3.28)
-                    FetchContent_Declare(
-                        openclheaders
-                        GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-Headers.git
-                        GIT_TAG main
-                    )
-                    FetchContent_GetProperties(openclheaders)
-                    if(NOT openclheaders_POPULATED)
-                        FetchContent_Populate(openclheaders)
-                        add_subdirectory(${openclheaders_SOURCE_DIR} ${openclheaders_BINARY_DIR} EXCLUDE_FROM_ALL)
-                    endif()
+                function(dep_opencl_fetch_headers)
+                    set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+                    set(OPENCL_HEADERS_BUILD_TESTING OFF)
+                    set(OPENCL_HEADERS_BUILD_CXX_TESTS OFF)
+                    set(BUILD_DOCS OFF)
+                    set(BUILD_EXAMPLES OFF)
+                    set(OPENCL_CLHPP_BUILD_TESTING OFF)
+                    include(FetchContent)
+                    if (CMAKE_VERSION VERSION_LESS 3.28)
+                        FetchContent_Declare(
+                            openclheaders
+                            GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-Headers.git
+                            GIT_TAG main
+                        )
+                        FetchContent_GetProperties(openclheaders)
+                        if(NOT openclheaders_POPULATED)
+                            FetchContent_Populate(openclheaders)
+                            add_subdirectory(${openclheaders_SOURCE_DIR} ${openclheaders_BINARY_DIR} EXCLUDE_FROM_ALL)
+                        endif()
 
-                    FetchContent_Declare(
-                        openclheaderscpp
-                        GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-CLHPP.git
-                        GIT_TAG main
-                    )
-                    FetchContent_GetProperties(openclheaderscpp)
-                    if(NOT openclheaderscpp_POPULATED)
-                        FetchContent_Populate(openclheaderscpp)
-                        add_subdirectory(${openclheaderscpp_SOURCE_DIR} ${openclheaderscpp_BINARY_DIR} EXCLUDE_FROM_ALL)
-                    endif()
-                else()
-                    FetchContent_Declare(
-                        openclheaders
-                        GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-Headers.git
-                        GIT_TAG main
-                        EXCLUDE_FROM_ALL
-                    )
-                    FetchContent_MakeAvailable(openclheaders)
+                        FetchContent_Declare(
+                            openclheaderscpp
+                            GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-CLHPP.git
+                            GIT_TAG main
+                        )
+                        FetchContent_GetProperties(openclheaderscpp)
+                        if(NOT openclheaderscpp_POPULATED)
+                            FetchContent_Populate(openclheaderscpp)
+                            add_subdirectory(${openclheaderscpp_SOURCE_DIR} ${openclheaderscpp_BINARY_DIR} EXCLUDE_FROM_ALL)
+                        endif()
+                    else()
+                        FetchContent_Declare(
+                            openclheaders
+                            GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-Headers.git
+                            GIT_TAG main
+                            EXCLUDE_FROM_ALL
+                        )
+                        FetchContent_MakeAvailable(openclheaders)
 
-                    FetchContent_Declare(
-                        openclheaderscpp
-                        GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-CLHPP.git
-                        GIT_TAG main
-                        EXCLUDE_FROM_ALL
-                    )
-                    FetchContent_MakeAvailable(openclheaderscpp)
-                endif()
+                        FetchContent_Declare(
+                            openclheaderscpp
+                            GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-CLHPP.git
+                            GIT_TAG main
+                            EXCLUDE_FROM_ALL
+                        )
+                        FetchContent_MakeAvailable(openclheaderscpp)
+                    endif()
+                endfunction()
+                dep_opencl_fetch_headers()
                 target_link_libraries(dep_opencl INTERFACE OpenCL::HeadersCpp ${OpenCL_LIBRARIES})
             else()
                 target_link_libraries(dep_opencl INTERFACE OpenCL::OpenCL)
@@ -70,39 +74,46 @@ if(NOT TARGET dep::opencl)
     endif()
 
     if(dep_opencl_FETCH_SDK)
-        set(OPENCL_SDK_BUILD_UTILITY_LIBRARIES OFF CACHE BOOL "OpenCL SDK option" FORCE)
-        set(OPENCL_SDK_BUILD_SAMPLES OFF CACHE BOOL "OpenCL SDK option" FORCE)
-        set(OPENCL_SDK_BUILD_OPENGL_SAMPLES OFF CACHE BOOL "OpenCL SDK option" FORCE)
-        set(OPENCL_SDK_BUILD_CLINFO OFF CACHE BOOL "OpenCL SDK option" FORCE)
-        set(BUILD_TESTING OFF CACHE BOOL "OpenCL SDK option" FORCE)
-        set(BUILD_DOCS OFF CACHE BOOL "OpenCL SDK option" FORCE)
-        set(BUILD_EXAMPLES OFF CACHE BOOL "OpenCL SDK option" FORCE)
-        set(OPENCL_CLHPP_BUILD_TESTING OFF CACHE BOOL "OpenCL SDK option" FORCE)
-        set(OPENCL_HEADERS_BUILD_TESTING OFF CACHE BOOL "OpenCL SDK option" FORCE)
-        set(OPENCL_HEADERS_BUILD_CXX_TESTS OFF CACHE BOOL "OpenCL SDK option" FORCE)
-        set(ENABLE_OPENCL_LAYERINFO OFF CACHE BOOL "OpenCL SDK option" FORCE)
-        set(OPENCL_ICD_LOADER_BUILD_TESTING OFF CACHE BOOL "OpenCL SDK option" FORCE)
-        include(FetchContent)
-        if (CMAKE_VERSION VERSION_LESS 3.28)
-            FetchContent_Declare(
-                opencl
-                GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-SDK.git
-                GIT_TAG main
-            )
-            FetchContent_GetProperties(opencl)
-            if(NOT opencl_POPULATED)
-                FetchContent_Populate(opencl)
-                add_subdirectory(${opencl_SOURCE_DIR} ${opencl_BINARY_DIR} EXCLUDE_FROM_ALL)
+        function(dep_opencl_fetch_sdk)
+            set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+            set(OPENCL_SDK_BUILD_UTILITY_LIBRARIES OFF)
+            set(OPENCL_SDK_BUILD_SAMPLES OFF)
+            set(OPENCL_SDK_BUILD_OPENGL_SAMPLES OFF)
+            set(OPENCL_SDK_BUILD_CLINFO OFF)
+            set(BUILD_TESTING OFF)
+            set(BUILD_DOCS OFF)
+            set(BUILD_EXAMPLES OFF)
+            set(OPENCL_CLHPP_BUILD_TESTING OFF)
+            set(OPENCL_HEADERS_BUILD_TESTING OFF)
+            set(OPENCL_HEADERS_BUILD_CXX_TESTS OFF)
+            set(ENABLE_OPENCL_LAYERINFO OFF)
+            set(OPENCL_ICD_LOADER_BUILD_TESTING OFF)
+            if(NOT (CMAKE_SYSTEM_NAME STREQUAL "Windows") AND NOT AC_DISABLE_PIC)
+                set(CMAKE_POSITION_INDEPENDENT_CODE ON)
             endif()
-        else()
-            FetchContent_Declare(
-                opencl
-                GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-SDK.git
-                GIT_TAG main
-                EXCLUDE_FROM_ALL
-            )
-            FetchContent_MakeAvailable(opencl)
-        endif()
+            include(FetchContent)
+            if (CMAKE_VERSION VERSION_LESS 3.28)
+                FetchContent_Declare(
+                    opencl
+                    GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-SDK.git
+                    GIT_TAG main
+                )
+                FetchContent_GetProperties(opencl)
+                if(NOT opencl_POPULATED)
+                    FetchContent_Populate(opencl)
+                    add_subdirectory(${opencl_SOURCE_DIR} ${opencl_BINARY_DIR} EXCLUDE_FROM_ALL)
+                endif()
+            else()
+                FetchContent_Declare(
+                    opencl
+                    GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-SDK.git
+                    GIT_TAG main
+                    EXCLUDE_FROM_ALL
+                )
+                FetchContent_MakeAvailable(opencl)
+            endif()
+        endfunction()
+        dep_opencl_fetch_sdk()
         target_link_libraries(dep_opencl INTERFACE OpenCL::HeadersCpp OpenCL::OpenCL)
     endif()
 

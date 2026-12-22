@@ -1,0 +1,26 @@
+if(NOT TARGET dep::cpu_features)
+    add_library(dep_cpu_features INTERFACE IMPORTED)
+    find_package(CpuFeatures QUIET)
+    if(NOT CpuFeatures_FOUND)
+        message(STATUS "dep: cpu_features not found, will be fetched online.")
+        function(dep_cpu_features_fetch)
+            set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+            set(BUILD_TESTING OFF)
+            set(BUILD_EXECUTABLE OFF)
+            set(ENABLE_INSTALL OFF)
+            if(NOT (CMAKE_SYSTEM_NAME STREQUAL "Windows") AND NOT AC_DISABLE_PIC)
+                set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+            endif()
+            include(FetchContent)
+            FetchContent_Declare(
+                cpu_features
+                GIT_REPOSITORY https://github.com/google/cpu_features.git
+                GIT_TAG main
+            )
+            FetchContent_MakeAvailable(cpu_features)
+        endfunction()
+        dep_cpu_features_fetch()
+    endif()
+    target_link_libraries(dep_cpu_features INTERFACE CpuFeatures::cpu_features)
+    add_library(dep::cpu_features ALIAS dep_cpu_features)
+endif()

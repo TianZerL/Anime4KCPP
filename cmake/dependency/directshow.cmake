@@ -40,22 +40,26 @@ if(NOT TARGET dep::directshow)
 
     if(dep_directshow_baseclasses_FETCH)
         message(STATUS "dep: directshow baseclasses not found, will be fetched online.")
-        include(FetchContent)
-        set(BASECLASSES_ENABLE_STATIC_CRT ${AC_ENABLE_STATIC_CRT} CACHE BOOL "DirectShow baseclasses option" FORCE)
-        if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
-            FetchContent_Declare(
-                directshow
-                GIT_REPOSITORY https://github.com/TianZerL/DirectShow-BaseClasses-MultiCompiler.git
-                GIT_TAG raw
-            )
-        else() # For non MSVC compilers
-            FetchContent_Declare(
-                directshow
-                GIT_REPOSITORY https://github.com/TianZerL/DirectShow-BaseClasses-MultiCompiler.git
-                GIT_TAG main
-            )
-        endif()
-        FetchContent_MakeAvailable(directshow)
+        function(dep_directshow_fetch)
+            set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+            set(BASECLASSES_ENABLE_STATIC_CRT ${AC_ENABLE_STATIC_CRT})
+            include(FetchContent)
+            if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
+                FetchContent_Declare(
+                    directshow
+                    GIT_REPOSITORY https://github.com/TianZerL/DirectShow-BaseClasses-MultiCompiler.git
+                    GIT_TAG raw
+                )
+            else() # For non MSVC compilers
+                FetchContent_Declare(
+                    directshow
+                    GIT_REPOSITORY https://github.com/TianZerL/DirectShow-BaseClasses-MultiCompiler.git
+                    GIT_TAG main
+                )
+            endif()
+            FetchContent_MakeAvailable(directshow)
+        endfunction()
+        dep_directshow_fetch()
         target_link_libraries(dep_directshow INTERFACE strmbase)
         unset(dep_directshow_baseclasses_FETCH)
     endif()

@@ -49,6 +49,7 @@ Manual configuration (optional):
 | [OpenCL SDK](https://github.com/KhronosGroup/OpenCL-SDK)                                                                             | AC_CORE_WITH_OPENCL         | core(opencl)        | Automatic   | find_package                         |
 | [pybind11](https://github.com/pybind/pybind11)                                                                                       | AC_BUILD_BINDING_PYTHON     | binding(python)     | Automatic   | find_package                         |
 | [ruapu](https://github.com/nihui/ruapu)                                                                                              | AC_CORE_WITH_RUAPU          | core                | Automatic   | AC_PATH_RUAPU                        |
+| [cpu_features](https://github.com/google/cpu_features)                                                                               | AC_CORE_WITH_CPU_FEATURES   | core                | Automatic   | find_package                         |
 | [stb](https://github.com/nothings/stb)                                                                                               | N/A                         | core                | Automatic   | AC_PATH_STB                          |
 | [fpng](https://github.com/richgel999/fpng)                                                                                           | AC_CORE_WITH_FPNG           | core                | Automatic   | AC_PATH_FPNG                         |
 | [half](https://half.sourceforge.net)                                                                                                 | N/A                         | core                | Automatic   | AC_PATH_HALF                         |
@@ -133,47 +134,48 @@ Tested with Apple Clang via github actions, `MACOSX_DEPLOYMENT_TARGET` >= 10.12 
 
 ## CMake options
 
-| Option                               | Description                                        | Default     |
-| ------------------------------------ | -------------------------------------------------- | ----------- |
-| AC_SHARED_LIB                        | build as a shared library                          | OFF         |
-| AC_CORE_WITH_EIGEN3                  | build core with eigen3                             | OFF         |
-| AC_CORE_WITH_SSE                     | build core with x86 sse                            | Auto detect |
-| AC_CORE_WITH_SSE2                    | build core with x86 sse2                           | Auto detect |
-| AC_CORE_WITH_AVX                     | build core with x86 avx                            | Auto detect |
-| AC_CORE_WITH_AVX2                    | build core with x86 avx2                           | Auto detect |
-| AC_CORE_WITH_AVX512                  | build core with x86 avx512                         | Auto detect |
-| AC_CORE_WITH_FMA                     | build core with x86 fma                            | Auto detect |
-| AC_CORE_WITH_NEON                    | build core with arm neon                           | Auto detect |
-| AC_CORE_WITH_RVV                     | build core with risc-v vector                      | Auto detect |
-| AC_CORE_WITH_LSX                     | build core with loongarch lsx                      | Auto detect |
-| AC_CORE_WITH_LASX                    | build core with loongarch lasx                     | Auto detect |
-| AC_CORE_WITH_MSA                     | build core with mips msa                           | Auto detect |
-| AC_CORE_WITH_ALTIVEC                 | build core with powerpc altivec                    | Auto detect |
-| AC_CORE_WITH_VSX                     | build core with powerpc vsx                        | Auto detect |
-| AC_CORE_WITH_WASM_SIMD128            | build core with wasm simd128                       | Auto detect |
-| AC_CORE_WITH_WASM_RELAXED_SIMD       | build core with wasm relaxed simd                  | Auto detect |
-| AC_CORE_WITH_OPENCL                  | build core with opencl                             | OFF         |
-| AC_CORE_WITH_CUDA                    | build core with cuda                               | OFF         |
-| AC_CORE_WITH_FPNG                    | build core with fpng                               | ON          |
-| AC_CORE_WITH_RUAPU                   | enable runtime CPU feature detection via ruapu     | ON          |
-| AC_CORE_ENABLE_FAST_MATH             | enable fast math for core                          | OFF         |
-| AC_CORE_DISABLE_IMAGE_IO             | disable image file read and write for core         | OFF         |
-| AC_BUILD_CLI                         | build cli                                          | ON          |
-| AC_BUILD_GUI                         | build gui                                          | OFF         |
-| AC_BUILD_VIDEO                       | build video module                                 | OFF         |
-| AC_BUILD_FILTER_AVISYNTH             | build avisynth filter                              | OFF         |
-| AC_BUILD_FILTER_VAPOURSYNTH          | build vapoursynth filter                           | OFF         |
-| AC_BUILD_FILTER_DIRECTSHOW           | build directshow filter (Windows only)             | OFF         |
-| AC_BUILD_FILTER_AVISYNTH_VAPOURSYNTH | build an avisynth and vapoursynth universal filter | OFF         |
-| AC_BUILD_BINDING_C                   | build c binding for core                           | OFF         |
-| AC_BUILD_BINDING_PYTHON              | build python binding for core                      | OFF         |
-| AC_TOOLS_BENCHMARK                   | build benchmark                                    | OFF         |
-| AC_BUILD_TESTS                       | build tests                                        | OFF         |
-| AC_ENABLE_LTO                        | enable LTO                                         | OFF         |
-| AC_ENABLE_STATIC_CRT                 | enable static link crt                             | OFF         |
-| AC_DISABLE_RTTI                      | disable rtti                                       | OFF         |
-| AC_DISABLE_EXCEPTION                 | disable exception                                  | OFF         |
-| AC_DISABLE_PIC                       | disable pic or pie                                 | OFF         |
+| Option                               | Description                                           | Default            |
+| ------------------------------------ | ----------------------------------------------------- | ------------------ |
+| AC_SHARED_LIB                        | build as a shared library                             | OFF                |
+| AC_CORE_WITH_EIGEN3                  | build core with eigen3                                | OFF                |
+| AC_CORE_WITH_SSE                     | build core with x86 sse                               | Auto detect        |
+| AC_CORE_WITH_SSE2                    | build core with x86 sse2                              | Auto detect        |
+| AC_CORE_WITH_AVX                     | build core with x86 avx                               | Auto detect        |
+| AC_CORE_WITH_AVX2                    | build core with x86 avx2                              | Auto detect        |
+| AC_CORE_WITH_AVX512                  | build core with x86 avx512                            | Auto detect        |
+| AC_CORE_WITH_FMA                     | build core with x86 fma                               | Auto detect        |
+| AC_CORE_WITH_NEON                    | build core with arm neon                              | Auto detect        |
+| AC_CORE_WITH_RVV                     | build core with risc-v vector                         | Auto detect        |
+| AC_CORE_WITH_LSX                     | build core with loongarch lsx                         | Auto detect        |
+| AC_CORE_WITH_LASX                    | build core with loongarch lasx                        | Auto detect        |
+| AC_CORE_WITH_MSA                     | build core with mips msa                              | Auto detect        |
+| AC_CORE_WITH_ALTIVEC                 | build core with powerpc altivec                       | Auto detect        |
+| AC_CORE_WITH_VSX                     | build core with powerpc vsx                           | Auto detect        |
+| AC_CORE_WITH_WASM_SIMD128            | build core with wasm simd128                          | Auto detect        |
+| AC_CORE_WITH_WASM_RELAXED_SIMD       | build core with wasm relaxed simd                     | Auto detect        |
+| AC_CORE_WITH_OPENCL                  | build core with opencl                                | OFF                |
+| AC_CORE_WITH_CUDA                    | build core with cuda                                  | OFF                |
+| AC_CORE_WITH_FPNG                    | build core with fpng                                  | ON                 |
+| AC_CORE_WITH_RUAPU                   | enable runtime CPU feature detection via ruapu        | Platform dependent |
+| AC_CORE_WITH_CPU_FEATURES            | enable runtime CPU feature detection via cpu_features | Platform dependent |
+| AC_CORE_ENABLE_FAST_MATH             | enable fast math for core                             | OFF                |
+| AC_CORE_DISABLE_IMAGE_IO             | disable image file read and write for core            | OFF                |
+| AC_BUILD_CLI                         | build cli                                             | ON                 |
+| AC_BUILD_GUI                         | build gui                                             | OFF                |
+| AC_BUILD_VIDEO                       | build video module                                    | OFF                |
+| AC_BUILD_FILTER_AVISYNTH             | build avisynth filter                                 | OFF                |
+| AC_BUILD_FILTER_VAPOURSYNTH          | build vapoursynth filter                              | OFF                |
+| AC_BUILD_FILTER_DIRECTSHOW           | build directshow filter (Windows only)                | OFF                |
+| AC_BUILD_FILTER_AVISYNTH_VAPOURSYNTH | build an avisynth and vapoursynth universal filter    | OFF                |
+| AC_BUILD_BINDING_C                   | build c binding for core                              | OFF                |
+| AC_BUILD_BINDING_PYTHON              | build python binding for core                         | OFF                |
+| AC_TOOLS_BENCHMARK                   | build benchmark                                       | OFF                |
+| AC_BUILD_TESTS                       | build tests                                           | OFF                |
+| AC_ENABLE_LTO                        | enable LTO                                            | OFF                |
+| AC_ENABLE_STATIC_CRT                 | enable static link crt                                | OFF                |
+| AC_DISABLE_RTTI                      | disable rtti                                          | OFF                |
+| AC_DISABLE_EXCEPTION                 | disable exception                                     | OFF                |
+| AC_DISABLE_PIC                       | disable pic or pie                                    | OFF                |
 
 There are some convenient presets:
 
