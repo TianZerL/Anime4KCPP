@@ -4,7 +4,8 @@ if(NOT TARGET dep::avisynth)
         set(dep_avisynth_PATH ${AC_PATH_AVISYNTH_SDK})
         find_path(dep_avisynth_INCLUDE
             NAMES avisynth.h
-            PATHS ${dep_avisynth_PATH}
+            HINTS ${dep_avisynth_PATH}
+            PATH_SUFFIXES include
         )
     endif()
     if(dep_avisynth_INCLUDE)
