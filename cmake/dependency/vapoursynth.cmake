@@ -1,10 +1,11 @@
 if(NOT TARGET dep::vapoursynth)
     add_library(dep_vapoursynth INTERFACE IMPORTED)
     if(AC_PATH_VAPOURSYNTH_SDK)
-        set(dep_vapoursynth_PATH ${AC_PATH_VAPOURSYNTH_SDK}/include)
+        set(dep_vapoursynth_PATH ${AC_PATH_VAPOURSYNTH_SDK})
         find_path(dep_vapoursynth_INCLUDE
             NAMES VapourSynth4.h
-            PATHS ${dep_vapoursynth_PATH}
+            HINTS ${dep_vapoursynth_PATH}
+            PATH_SUFFIXES include
         )
     endif()
     if(dep_vapoursynth_INCLUDE)
