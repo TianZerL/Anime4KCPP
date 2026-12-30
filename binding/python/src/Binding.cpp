@@ -69,11 +69,15 @@ PYBIND11_MODULE(pyac, m)
 #           ifdef AC_CORE_WITH_CUDA
                 ac::core::Processor::info<ac::core::Processor::CUDA>(),
 #           endif
+#           ifdef AC_CORE_WITH_METAL
+                ac::core::Processor::info<ac::core::Processor::Metal>(),
+#           endif
             };
         })
         .def_readonly_static("CPU", &ac::core::Processor::CPU)
         .def_readonly_static("OpenCL", &ac::core::Processor::OpenCL)
-        .def_readonly_static("CUDA", &ac::core::Processor::CUDA);
+        .def_readonly_static("CUDA", &ac::core::Processor::CUDA)
+        .def_readonly_static("Metal", &ac::core::Processor::Metal);
 
     py::enum_<ac::core::ResizeModes>(core, "ResizeModes")
         .value("RESIZE_POINT", ac::core::RESIZE_POINT)

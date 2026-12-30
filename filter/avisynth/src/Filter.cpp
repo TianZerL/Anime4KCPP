@@ -100,6 +100,9 @@ EXPORT_API const char* STDCALL AvisynthPluginInit3(IScriptEnvironment* env, cons
 #           ifdef AC_CORE_WITH_CUDA
                 ac::core::Processor::info<ac::core::Processor::CUDA>(),
 #           endif
+#           ifdef AC_CORE_WITH_METAL
+                ac::core::Processor::info<ac::core::Processor::Metal>(),
+#           endif
             };
             return AVSValue{ info, sizeof(info) / sizeof(AVSValue) };
         }, nullptr);

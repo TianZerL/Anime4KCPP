@@ -155,6 +155,7 @@ Tested with Apple Clang via github actions, `MACOSX_DEPLOYMENT_TARGET` >= 10.12 
 | AC_CORE_WITH_WASM_RELAXED_SIMD       | build core with wasm relaxed simd                     | Auto detect        |
 | AC_CORE_WITH_OPENCL                  | build core with opencl                                | OFF                |
 | AC_CORE_WITH_CUDA                    | build core with cuda                                  | OFF                |
+| AC_CORE_WITH_METAL                   | build core with metal (Apple platforms)               | OFF                |
 | AC_CORE_WITH_FPNG                    | build core with fpng                                  | ON                 |
 | AC_CORE_WITH_RUAPU                   | enable runtime CPU feature detection via ruapu        | Platform dependent |
 | AC_CORE_WITH_CPU_FEATURES            | enable runtime CPU feature detection via cpu_features | Platform dependent |
@@ -183,6 +184,7 @@ There are some convenient presets:
 - AC_CORE_WITH_EIGEN3
 - AC_CORE_WITH_OPENCL
 - AC_CORE_WITH_CUDA (Linux or MSVC ABI)
+- AC_CORE_WITH_METAL (Apple)
 - AC_CORE_ENABLE_FAST_MATH
 - AC_BUILD_CLI
 - AC_BUILD_GUI

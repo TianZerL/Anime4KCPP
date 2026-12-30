@@ -238,6 +238,9 @@ const char* ac_processor_info(const int processor_type)
 #ifdef AC_CORE_WITH_CUDA
     case AC_PROCESSOR_CUDA: return ac::core::Processor::info<ac::core::Processor::CUDA>();
 #endif
+#ifdef AC_CORE_WITH_METAL
+    case AC_PROCESSOR_METAL: return ac::core::Processor::info<ac::core::Processor::Metal>();
+#endif
     default: return "unsupported processor";
     }
 }

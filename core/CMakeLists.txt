@@ -37,6 +37,14 @@ endif()
 if(AC_CORE_WITH_CUDA)
     include(${DEPENDENCY_DIR}/cuda.cmake)
 endif()
+if(AC_CORE_WITH_METAL)
+    if(NOT APPLE)
+        message(FATAL_ERROR "AC_CORE_WITH_METAL needs an Apple platform")
+    endif()
+    enable_language(OBJCXX)
+    include(${CMAKE_DIR}/GenMetalKernelHeader.cmake)
+    generate_metal_kernel_header(${CORE_SOURCE_DIR}/src/processor/metal/Kernel.metal ${CORE_BINARY_DIR}/include/AC/Core/Processor/Metal/Kernel.hpp)
+endif()
 if(AC_CORE_WITH_OPENCL)
     include(${DEPENDENCY_DIR}/opencl.cmake)
     include(${CMAKE_DIR}/GenOpenCLKernelHeader.cmake)
@@ -135,6 +143,7 @@ target_sources(ac PRIVATE
     $<$<BOOL:${AC_CORE_WITH_OPENCL}>:${CORE_SOURCE_DIR}/src/processor/opencl/OpenCLProcessor.cpp>
     $<$<BOOL:${AC_CORE_WITH_CUDA}>:${CORE_SOURCE_DIR}/src/processor/cuda/CUDAProcessor.cpp>
     $<$<BOOL:${AC_CORE_WITH_CUDA}>:${CORE_SOURCE_DIR}/src/processor/cuda/Kernel.cu>
+    $<$<BOOL:${AC_CORE_WITH_METAL}>:${CORE_SOURCE_DIR}/src/processor/metal/MetalProcessor.mm>
 
     ${CORE_BINARY_DIR}/src/processor/cpu/Generic.cpp
     $<$<BOOL:${AC_CORE_WITH_EIGEN3}>:${CORE_BINARY_DIR}/src/processor/cpu/Eigen3.cpp>
@@ -276,6 +285,13 @@ target_link_libraries(ac PRIVATE
     $<$<BOOL:${AC_CORE_WITH_CUDA}>:dep::cuda>
 )
 
+if(AC_CORE_WITH_METAL)
+    find_library(AC_METAL_FRAMEWORK Metal REQUIRED)
+    find_library(AC_FOUNDATION_FRAMEWORK Foundation REQUIRED)
+    target_link_libraries(ac PRIVATE ${AC_METAL_FRAMEWORK} ${AC_FOUNDATION_FRAMEWORK})
+    set_source_files_properties(${CORE_SOURCE_DIR}/src/processor/metal/MetalProcessor.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+endif()
+
 set(AC_CORE_FEATURE_LIST
     generic
     $<$<BOOL:${AC_CORE_WITH_EIGEN3}>:eigen3>
@@ -296,6 +312,7 @@ set(AC_CORE_FEATURE_LIST
     $<$<BOOL:${AC_CORE_WITH_WASM_RELAXED_SIMD}>:wasm_relaxed_simd>
     $<$<BOOL:${AC_CORE_WITH_OPENCL}>:opencl>
     $<$<BOOL:${AC_CORE_WITH_CUDA}>:cuda>
+    $<$<BOOL:${AC_CORE_WITH_METAL}>:metal>
 )
 
 target_compile_definitions(ac PUBLIC
@@ -317,6 +334,7 @@ target_compile_definitions(ac PUBLIC
     $<$<BOOL:${AC_CORE_WITH_WASM_RELAXED_SIMD}>:AC_CORE_WITH_WASM_RELAXED_SIMD>
     $<$<BOOL:${AC_CORE_WITH_OPENCL}>:AC_CORE_WITH_OPENCL>
     $<$<BOOL:${AC_CORE_WITH_CUDA}>:AC_CORE_WITH_CUDA>
+    $<$<BOOL:${AC_CORE_WITH_METAL}>:AC_CORE_WITH_METAL>
     $<$<BOOL:${AC_CORE_ENABLE_FAST_MATH}>:AC_CORE_ENABLE_FAST_MATH>
     $<$<BOOL:${AC_CORE_DISABLE_IMAGE_IO}>:AC_CORE_DISABLE_IMAGE_IO>
     $<$<AND:$<BOOL:${AC_CORE_HAVE_WIN32_ALIGNED_MALLOC}>,$<BOOL:${AC_CORE_HAVE_WIN32_ALIGNED_FREE}>>:AC_CORE_HAVE_WIN32_ALIGNED_MALLOC>
