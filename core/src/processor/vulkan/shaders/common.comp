@@ -1,0 +1,36 @@
+#if defined(AC_FP16_STORAGE)
+#   define sfpvec4 f16vec4
+#   define sfpvec2 f16vec2
+#   define buffer_ld4(buf, i) vec4((buf)[i])
+#   define buffer_st4(buf, i, v) ((buf)[i] = f16vec4(v))
+#   define buffer_ld2(buf, i) vec2((buf)[i])
+#   define buffer_st2(buf, i, v) ((buf)[i] = f16vec2(v))
+#elif defined(AC_FP16_PACKED)
+#   define sfpvec4 uvec2
+#   define sfpvec2 uint
+#   define buffer_ld4(buf, i) vec4(unpackHalf2x16((buf)[i].x), unpackHalf2x16((buf)[i].y))
+#   define buffer_st4(buf, i, v) ((buf)[i] = uvec2(packHalf2x16((v).xy), packHalf2x16((v).zw)))
+#   define buffer_ld2(buf, i) unpackHalf2x16((buf)[i])
+#   define buffer_st2(buf, i, v) ((buf)[i] = packHalf2x16(v))
+#else
+#   define sfpvec4 vec4
+#   define sfpvec2 vec2
+#   define buffer_ld4(buf, i) ((buf)[i])
+#   define buffer_st4(buf, i, v) ((buf)[i] = (v))
+#   define buffer_ld2(buf, i) ((buf)[i])
+#   define buffer_st2(buf, i, v) ((buf)[i] = (v))
+#endif
+
+#define Identity(v) (v)
+#define ReLU(v) (max(v, 0.0))
+#define LReLU(v, n) (max(v, v * n))
+#define PReLU(v, n) (max(v, 0.0) + n * min(v, 0.0))
+
+layout(local_size_x_id = 0, local_size_y_id = 1, local_size_z_id = 2) in;
+
+struct ImageInfo
+{
+    int width;
+    int height;
+    int pitch_elements;
+};

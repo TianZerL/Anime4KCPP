@@ -40,7 +40,7 @@ jobs:
     steps:
       - name: setup dependencies
         run: |
-          brew install ffmpeg qt
+          brew install ffmpeg qt pocl molten-vk
 
       - name: checkout Anime4KCPP repository
         uses: actions/checkout@v7
@@ -71,6 +71,9 @@ jobs:
         continue-on-error: true
         run: |
           cd Anime4KCPP/build
+          export DYLD_LIBRARY_PATH="$(brew --prefix)/lib:${DYLD_LIBRARY_PATH}"
+          export OCL_ICD_VENDORS="$(brew --prefix)/etc/OpenCL/vendors"
+          ./bin/ac_cli -l
           ctest --output-on-failure
 
       - name: warn if tests failed

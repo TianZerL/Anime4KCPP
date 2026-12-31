@@ -20,6 +20,7 @@ namespace ac::core::detail
             if (typeString == "auto") return -1;
             if (typeString == "opencl") return Processor::OpenCL;
             if (typeString == "cuda") return Processor::CUDA;
+            if (typeString == "vulkan") return Processor::Vulkan;
         }
         return Processor::CPU;
     }
@@ -298,6 +299,10 @@ std::shared_ptr<ac::core::Processor> ac::core::Processor::create(const char* typ
         case ac::core::Processor::CUDA:
             return ac::core::Processor::create<ac::core::Processor::CUDA>(device, model);
 #   endif
+#   ifdef AC_CORE_WITH_VULKAN
+        case ac::core::Processor::Vulkan:
+            return ac::core::Processor::create<ac::core::Processor::Vulkan>(device, model);
+#   endif
         default: // auto
         {
             std::shared_ptr<ac::core::Processor> processor{};
@@ -307,6 +312,10 @@ std::shared_ptr<ac::core::Processor> ac::core::Processor::create(const char* typ
 #   endif
 #   ifdef AC_CORE_WITH_OPENCL
             processor = ac::core::Processor::create<ac::core::Processor::OpenCL>(-1, model);
+            if (processor->ok()) return processor;
+#   endif
+#   ifdef AC_CORE_WITH_VULKAN
+            processor = ac::core::Processor::create<ac::core::Processor::Vulkan>(-1, model);
             if (processor->ok()) return processor;
 #   endif
             processor = ac::core::Processor::create<ac::core::Processor::CPU>(-1, model);
@@ -326,6 +335,9 @@ const char* ac::core::Processor::listInfo()
 #       endif
 #       ifdef AC_CORE_WITH_CUDA
             .append(ac::core::Processor::info<ac::core::Processor::CUDA>())
+#       endif
+#       ifdef AC_CORE_WITH_VULKAN
+            .append(ac::core::Processor::info<ac::core::Processor::Vulkan>())
 #       endif
             ;
     }();

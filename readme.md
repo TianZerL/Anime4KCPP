@@ -47,6 +47,9 @@ Manual configuration (optional):
 | [DirectShow BaseClasses](https://github.com/microsoft/Windows-classic-samples/Samples/Win7Samples/multimedia/directshow/baseclasses) | AC_BUILD_FILTER_DIRECTSHOW  | filter(directshow)  | Automatic   | AC_PATH_DIRECTSHOW_BASECLASSES       |
 | [Eigen3](https://gitlab.com/libeigen/eigen)                                                                                          | AC_CORE_WITH_EIGEN3         | core(eigen3)        | Automatic   | find_package / AC_PATH_EIGEN3        |
 | [OpenCL SDK](https://github.com/KhronosGroup/OpenCL-SDK)                                                                             | AC_CORE_WITH_OPENCL         | core(opencl)        | Automatic   | find_package                         |
+| [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers)                                                                     | AC_CORE_WITH_VULKAN         | core(vulkan)        | Automatic   | N/A                                  |
+| [VMA](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator)                                                             | AC_CORE_WITH_VULKAN         | core(vulkan)        | Automatic   | find_package                         |
+| [glslang](https://github.com/KhronosGroup/glslang)                                                                                   | AC_CORE_WITH_VULKAN         | core(vulkan)        | Automatic   | find_package                         |
 | [pybind11](https://github.com/pybind/pybind11)                                                                                       | AC_BUILD_BINDING_PYTHON     | binding(python)     | Automatic   | find_package                         |
 | [ruapu](https://github.com/nihui/ruapu)                                                                                              | AC_CORE_WITH_RUAPU          | core                | Automatic   | AC_PATH_RUAPU                        |
 | [cpu_features](https://github.com/google/cpu_features)                                                                               | AC_CORE_WITH_CPU_FEATURES   | core                | Automatic   | find_package                         |
@@ -155,6 +158,7 @@ Tested with Apple Clang via github actions, `MACOSX_DEPLOYMENT_TARGET` >= 10.12 
 | AC_CORE_WITH_WASM_RELAXED_SIMD       | build core with wasm relaxed simd                     | Auto detect        |
 | AC_CORE_WITH_OPENCL                  | build core with opencl                                | OFF                |
 | AC_CORE_WITH_CUDA                    | build core with cuda                                  | OFF                |
+| AC_CORE_WITH_VULKAN                  | build core with vulkan                                | OFF                |
 | AC_CORE_WITH_FPNG                    | build core with fpng                                  | ON                 |
 | AC_CORE_WITH_RUAPU                   | enable runtime CPU feature detection via ruapu        | Platform dependent |
 | AC_CORE_WITH_CPU_FEATURES            | enable runtime CPU feature detection via cpu_features | Platform dependent |
@@ -183,6 +187,7 @@ There are some convenient presets:
 - AC_CORE_WITH_EIGEN3
 - AC_CORE_WITH_OPENCL
 - AC_CORE_WITH_CUDA (Linux or MSVC ABI)
+- AC_CORE_WITH_VULKAN
 - AC_CORE_ENABLE_FAST_MATH
 - AC_BUILD_CLI
 - AC_BUILD_GUI

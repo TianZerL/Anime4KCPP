@@ -1,0 +1,20 @@
+// #include "common.comp"
+
+layout(std430, set = 0, binding = 0) readonly buffer SrcBuffer { vec4 data[]; } src;
+layout(std430, set = 0, binding = 1) writeonly buffer DstBuffer { uint data[]; } dst;
+
+layout(push_constant) uniform Params {
+    ImageInfo src;
+    ImageInfo dst;
+} params;
+
+void main()
+{
+    const int x = int(gl_GlobalInvocationID.x);
+    const int y = int(gl_GlobalInvocationID.y);
+    if (x >= ((params.src.width + 3) >> 2) || y >= params.src.height) return;
+
+    const int src_pos = y * (params.src.pitch_elements >> 2) + x;
+    const int dst_pos = y * (params.dst.pitch_elements >> 2) + x;
+    dst.data[dst_pos] = packUnorm4x8(src.data[src_pos]);
+}

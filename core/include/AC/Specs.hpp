@@ -288,6 +288,12 @@ namespace ac::specs
             "NVIDIA GPU acceleration requiring Compute Capability 5.0+."
         },
 #   endif
+#   ifdef AC_CORE_WITH_VULKAN
+        {
+            "vulkan",
+            "Cross-platform GPU acceleration requiring Vulkan 1.0+ compliant devices."
+        },
+#   endif
     };
 }
 

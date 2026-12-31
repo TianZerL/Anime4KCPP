@@ -88,7 +88,7 @@ private:
         } subsampling{};
         bool packed{};
 
-        operator bool() const noexcept
+        explicit operator bool() const noexcept
         {
             return type != 0 && subsampling.w != 0 && subsampling.h != 0;
         }

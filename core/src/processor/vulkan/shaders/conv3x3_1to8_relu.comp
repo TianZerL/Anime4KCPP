@@ -1,0 +1,75 @@
+// #include "common.comp"
+
+layout(std430, set = 0, binding = 0) readonly buffer SrcBuffer { itype data[]; } src;
+layout(std430, set = 0, binding = 1) writeonly buffer DstBuffer { sfpvec4 data[]; } dst;
+layout(std430, set = 0, binding = 2) readonly buffer KernelBuffer { float data[]; } kernels;
+layout(std430, set = 0, binding = 3) readonly buffer BiasBuffer { float data[]; } biases;
+
+layout(push_constant) uniform Params {
+    ImageInfo src;
+    ImageInfo dst;
+} params;
+
+void main()
+{
+    const int x = int(gl_GlobalInvocationID.x);
+    const int y = int(gl_GlobalInvocationID.y);
+    if (x >= params.src.width || y >= params.src.height) return;
+
+    const int x0 = clamp(x - 1, 0, params.src.width  - 1);
+    const int x1 = x;
+    const int x2 = clamp(x + 1, 0, params.src.width  - 1);
+
+    const int y0 = clamp(y - 1, 0, params.src.height - 1) * params.src.pitch_elements;
+    const int y1 = y * params.src.pitch_elements;
+    const int y2 = clamp(y + 1, 0, params.src.height - 1) * params.src.pitch_elements;
+
+    const float r0 = buffer_in1(src.data, y0 + x0);
+    const float r1 = buffer_in1(src.data, y0 + x1);
+    const float r2 = buffer_in1(src.data, y0 + x2);
+    const float r3 = buffer_in1(src.data, y1 + x0);
+    const float r4 = buffer_in1(src.data, y1 + x1);
+    const float r5 = buffer_in1(src.data, y1 + x2);
+    const float r6 = buffer_in1(src.data, y2 + x0);
+    const float r7 = buffer_in1(src.data, y2 + x1);
+    const float r8 = buffer_in1(src.data, y2 + x2);
+
+    const int dst_base = y * (params.dst.pitch_elements >> 2) + x * 2;
+    vec4 s;
+
+    for (int n = 0; n < 4; n++)
+    {
+        float v = biases.data[n];
+
+        v = fma(r0, kernels.data[n * 9 + 0], v);
+        v = fma(r1, kernels.data[n * 9 + 1], v);
+        v = fma(r2, kernels.data[n * 9 + 2], v);
+        v = fma(r3, kernels.data[n * 9 + 3], v);
+        v = fma(r4, kernels.data[n * 9 + 4], v);
+        v = fma(r5, kernels.data[n * 9 + 5], v);
+        v = fma(r6, kernels.data[n * 9 + 6], v);
+        v = fma(r7, kernels.data[n * 9 + 7], v);
+        v = fma(r8, kernels.data[n * 9 + 8], v);
+
+        s[n] = ReLU(v);
+    }
+    buffer_st4(dst.data, dst_base + 0, s);
+
+    for (int n = 4; n < 8; n++)
+    {
+        float v = biases.data[n];
+
+        v = fma(r0, kernels.data[n * 9 + 0], v);
+        v = fma(r1, kernels.data[n * 9 + 1], v);
+        v = fma(r2, kernels.data[n * 9 + 2], v);
+        v = fma(r3, kernels.data[n * 9 + 3], v);
+        v = fma(r4, kernels.data[n * 9 + 4], v);
+        v = fma(r5, kernels.data[n * 9 + 5], v);
+        v = fma(r6, kernels.data[n * 9 + 6], v);
+        v = fma(r7, kernels.data[n * 9 + 7], v);
+        v = fma(r8, kernels.data[n * 9 + 8], v);
+
+        s[n - 4] = ReLU(v);
+    }
+    buffer_st4(dst.data, dst_base + 1, s);
+}

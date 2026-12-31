@@ -126,5 +126,8 @@ VS_EXTERNAL_API(void) VapourSynthPluginInit2(VSPlugin* plugin, const VSPLUGINAPI
 #       ifdef AC_CORE_WITH_CUDA
             vsapi->mapSetData(out, "info", ac::core::Processor::info<ac::core::Processor::CUDA>(), -1, dtUtf8, maAppend);
 #       endif
+#       ifdef AC_CORE_WITH_VULKAN
+            vsapi->mapSetData(out, "info", ac::core::Processor::info<ac::core::Processor::Vulkan>(), -1, dtUtf8, maAppend);
+#       endif
         }, nullptr, plugin);
 }

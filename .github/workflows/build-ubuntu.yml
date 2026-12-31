@@ -86,7 +86,8 @@ jobs:
           sudo apt update
           sudo apt install -y \
             dpkg-dev \
-            ocl-icd-opencl-dev opencl-clhpp-headers \
+            ocl-icd-opencl-dev opencl-clhpp-headers pocl-opencl-icd \
+            libvulkan1 mesa-vulkan-drivers \
             pkg-config libavcodec-dev libavformat-dev libavutil-dev libswscale-dev \
             qt6-base-dev qt6-tools-dev qt6-l10n-tools qt6-tools-dev-tools
 
@@ -119,6 +120,7 @@ jobs:
         continue-on-error: true
         run: |
           cd Anime4KCPP/build
+          ./bin/ac_cli -l
           ctest --output-on-failure
 
       - name: warn if tests failed

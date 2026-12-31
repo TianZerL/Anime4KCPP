@@ -25,7 +25,7 @@ struct Options
         int bitrate = 0;
 
         bool enable = false;
-        operator bool() const noexcept { return enable; }
+        explicit operator bool() const noexcept { return enable; }
     } video;
 
     struct
@@ -35,7 +35,7 @@ struct Options
         bool processors = false;
         bool version = false;
 
-        operator bool() const noexcept { return devices || models || processors || version; }
+        explicit operator bool() const noexcept { return devices || models || processors || version; }
     } list;
 };
 

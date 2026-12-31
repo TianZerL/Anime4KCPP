@@ -1,0 +1,7 @@
+#define itype float16_t
+#define itvec2 f16vec2
+#define itvec4 f16vec4
+
+#define buffer_in1(buf, i) (float((buf)[i]))
+#define buffer_in2(buf, i) (vec2((buf)[i]))
+#define buffer_in4(buf, i) (vec4((buf)[i]))
