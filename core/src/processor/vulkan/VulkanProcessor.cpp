@@ -93,7 +93,7 @@ namespace ac::core::vulkan
         }
 
     public:
-        bool compile(const char* const* shaderStrings, int count, std::vector<std::uint32_t>& spirv, std::uint32_t apiVersion, std::string* const log = nullptr) const noexcept
+        bool compile(const char* const* shaderStrings, const int count, std::vector<std::uint32_t>& spirv, const std::uint32_t apiVersion, std::string* const log = nullptr) const noexcept
         {
             if (count == 0) return false;
 
@@ -344,202 +344,202 @@ namespace ac::core::vulkan
             switch (idx)
             {
             case convert_float16_to_float32:
-                stringList = { "", "", shader::common, shader::convert_float16_to_float32 };
+                stringList = { "", "", shader::glsl::common, shader::glsl::convert_float16_to_float32 };
                 break;
             case convert_float32_to_float16:
-                stringList = { "", "", shader::common, shader::convert_float32_to_float16 };
+                stringList = { "", "", shader::glsl::common, shader::glsl::convert_float32_to_float16 };
                 break;
             case convert_float32_to_uint16:
-                stringList = { "", "", shader::common, shader::convert_float32_to_uint16 };
+                stringList = { "", "", shader::glsl::common, shader::glsl::convert_float32_to_uint16 };
                 break;
             case convert_float32_to_uint8:
-                stringList = { "", "", shader::common, shader::convert_float32_to_uint8 };
+                stringList = { "", "", shader::glsl::common, shader::glsl::convert_float32_to_uint8 };
                 break;
             case convert_uint16_to_float32:
-                stringList = { "", "", shader::common, shader::convert_uint16_to_float32 };
+                stringList = { "", "", shader::glsl::common, shader::glsl::convert_uint16_to_float32 };
                 break;
             case convert_uint8_to_float32:
-                stringList = { "", "", shader::common, shader::convert_uint8_to_float32 };
+                stringList = { "", "", shader::glsl::common, shader::glsl::convert_uint8_to_float32 };
                 break;
 
             case conv3x3_8to8_relu:
-                stringList = { "", "", shader::common, shader::conv3x3_8to8_relu };
+                stringList = { "", "", shader::glsl::common, shader::glsl::conv3x3_8to8_relu };
                 break;
             case conv3x3_8to8_prelu:
-                stringList = { "", "", shader::common, shader::conv3x3_8to8_prelu };
+                stringList = { "", "", shader::glsl::common, shader::glsl::conv3x3_8to8_prelu };
                 break;
             case conv3x3_8to8_identity_residual:
-                stringList = { "", "", shader::common, shader::conv3x3_8to8_identity_residual };
+                stringList = { "", "", shader::glsl::common, shader::glsl::conv3x3_8to8_identity_residual };
                 break;
             case conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add:
-                stringList = { "", "", shader::common, shader::conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add };
+                stringList = { "", "", shader::glsl::common, shader::glsl::conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add };
                 break;
             case conv3x3_8to8_prelu_conv1x1_8to8_add_prelu:
-                stringList = { "", "", shader::common, shader::conv3x3_8to8_prelu_conv1x1_8to8_add_prelu };
+                stringList = { "", "", shader::glsl::common, shader::glsl::conv3x3_8to8_prelu_conv1x1_8to8_add_prelu };
                 break;
             case conv3x3_16to16_relu:
-                stringList = { "", "", shader::common, shader::conv3x3_16to16_relu };
+                stringList = { "", "", shader::glsl::common, shader::glsl::conv3x3_16to16_relu };
                 break;
             case conv3x3_16to16_prelu:
-                stringList = { "", "", shader::common, shader::conv3x3_16to16_prelu };
+                stringList = { "", "", shader::glsl::common, shader::glsl::conv3x3_16to16_prelu };
                 break;
             case conv3x3_16to16_identity_add:
-                stringList = { "", "", shader::common, shader::conv3x3_16to16_identity_add };
+                stringList = { "", "", shader::glsl::common, shader::glsl::conv3x3_16to16_identity_add };
                 break;
             case conv3x3_16to16_prelu_conv1x1_16to16_add_prelu:
-                stringList = { "", "", shader::common, shader::conv3x3_16to16_prelu_conv1x1_16to16_add_prelu };
+                stringList = { "", "", shader::glsl::common, shader::glsl::conv3x3_16to16_prelu_conv1x1_16to16_add_prelu };
                 break;
             case conv3x3_32to32_relu:
-                stringList = { "", "", shader::common, shader::conv3x3_32to32_relu };
+                stringList = { "", "", shader::glsl::common, shader::glsl::conv3x3_32to32_relu };
                 break;
             case conv3x3_32to32_identity_add:
-                stringList = { "", "", shader::common, shader::conv3x3_32to32_identity_add };
+                stringList = { "", "", shader::glsl::common, shader::glsl::conv3x3_32to32_identity_add };
                 break;
 
             case conv3x3_1to8_relu_uint8:
-                stringList = { shader::io_in_uint8, "", shader::common, shader::conv3x3_1to8_relu };
+                stringList = { shader::glsl::io_in_uint8, "", shader::glsl::common, shader::glsl::conv3x3_1to8_relu };
                 break;
             case conv3x3_1to8_relu_uint16:
-                stringList = { shader::io_in_uint16, "", shader::common, shader::conv3x3_1to8_relu };
+                stringList = { shader::glsl::io_in_uint16, "", shader::glsl::common, shader::glsl::conv3x3_1to8_relu };
                 break;
             case conv3x3_1to8_relu_float16:
-                stringList = { shader::io_in_float16, "", shader::common, shader::conv3x3_1to8_relu };
+                stringList = { shader::glsl::io_in_float16, "", shader::glsl::common, shader::glsl::conv3x3_1to8_relu };
                 break;
             case conv3x3_1to8_relu_float32:
-                stringList = { shader::io_in_float32, "", shader::common, shader::conv3x3_1to8_relu };
+                stringList = { shader::glsl::io_in_float32, "", shader::glsl::common, shader::glsl::conv3x3_1to8_relu };
                 break;
             case conv3x3_1to8_prelu_uint8:
-                stringList = { shader::io_in_uint8, "", shader::common, shader::conv3x3_1to8_prelu };
+                stringList = { shader::glsl::io_in_uint8, "", shader::glsl::common, shader::glsl::conv3x3_1to8_prelu };
                 break;
             case conv3x3_1to8_prelu_uint16:
-                stringList = { shader::io_in_uint16, "", shader::common, shader::conv3x3_1to8_prelu };
+                stringList = { shader::glsl::io_in_uint16, "", shader::glsl::common, shader::glsl::conv3x3_1to8_prelu };
                 break;
             case conv3x3_1to8_prelu_float16:
-                stringList = { shader::io_in_float16, "", shader::common, shader::conv3x3_1to8_prelu };
+                stringList = { shader::glsl::io_in_float16, "", shader::glsl::common, shader::glsl::conv3x3_1to8_prelu };
                 break;
             case conv3x3_1to8_prelu_float32:
-                stringList = { shader::io_in_float32, "", shader::common, shader::conv3x3_1to8_prelu };
+                stringList = { shader::glsl::io_in_float32, "", shader::glsl::common, shader::glsl::conv3x3_1to8_prelu };
                 break;
             case conv3x3_1to8_identity_uint8:
-                stringList = { shader::io_in_uint8, "", shader::common, shader::conv3x3_1to8_identity };
+                stringList = { shader::glsl::io_in_uint8, "", shader::glsl::common, shader::glsl::conv3x3_1to8_identity };
                 break;
             case conv3x3_1to8_identity_uint16:
-                stringList = { shader::io_in_uint16, "", shader::common, shader::conv3x3_1to8_identity };
+                stringList = { shader::glsl::io_in_uint16, "", shader::glsl::common, shader::glsl::conv3x3_1to8_identity };
                 break;
             case conv3x3_1to8_identity_float16:
-                stringList = { shader::io_in_float16, "", shader::common, shader::conv3x3_1to8_identity };
+                stringList = { shader::glsl::io_in_float16, "", shader::glsl::common, shader::glsl::conv3x3_1to8_identity };
                 break;
             case conv3x3_1to8_identity_float32:
-                stringList = { shader::io_in_float32, "", shader::common, shader::conv3x3_1to8_identity };
+                stringList = { shader::glsl::io_in_float32, "", shader::glsl::common, shader::glsl::conv3x3_1to8_identity };
                 break;
             case conv3x3_1to16_identity_uint8:
-                stringList = { shader::io_in_uint8, "", shader::common, shader::conv3x3_1to16_identity };
+                stringList = { shader::glsl::io_in_uint8, "", shader::glsl::common, shader::glsl::conv3x3_1to16_identity };
                 break;
             case conv3x3_1to16_identity_uint16:
-                stringList = { shader::io_in_uint16, "", shader::common, shader::conv3x3_1to16_identity };
+                stringList = { shader::glsl::io_in_uint16, "", shader::glsl::common, shader::glsl::conv3x3_1to16_identity };
                 break;
             case conv3x3_1to16_identity_float16:
-                stringList = { shader::io_in_float16, "", shader::common, shader::conv3x3_1to16_identity };
+                stringList = { shader::glsl::io_in_float16, "", shader::glsl::common, shader::glsl::conv3x3_1to16_identity };
                 break;
             case conv3x3_1to16_identity_float32:
-                stringList = { shader::io_in_float32, "", shader::common, shader::conv3x3_1to16_identity };
+                stringList = { shader::glsl::io_in_float32, "", shader::glsl::common, shader::glsl::conv3x3_1to16_identity };
                 break;
             case conv3x3_1to32_identity_uint8:
-                stringList = { shader::io_in_uint8, "", shader::common, shader::conv3x3_1to32_identity };
+                stringList = { shader::glsl::io_in_uint8, "", shader::glsl::common, shader::glsl::conv3x3_1to32_identity };
                 break;
             case conv3x3_1to32_identity_uint16:
-                stringList = { shader::io_in_uint16, "", shader::common, shader::conv3x3_1to32_identity };
+                stringList = { shader::glsl::io_in_uint16, "", shader::glsl::common, shader::glsl::conv3x3_1to32_identity };
                 break;
             case conv3x3_1to32_identity_float16:
-                stringList = { shader::io_in_float16, "", shader::common, shader::conv3x3_1to32_identity };
+                stringList = { shader::glsl::io_in_float16, "", shader::glsl::common, shader::glsl::conv3x3_1to32_identity };
                 break;
             case conv3x3_1to32_identity_float32:
-                stringList = { shader::io_in_float32, "", shader::common, shader::conv3x3_1to32_identity };
+                stringList = { shader::glsl::io_in_float32, "", shader::glsl::common, shader::glsl::conv3x3_1to32_identity };
                 break;
             case conv5x5_1to8_identity_uint8:
-                stringList = { shader::io_in_uint8, "", shader::common, shader::conv5x5_1to8_identity };
+                stringList = { shader::glsl::io_in_uint8, "", shader::glsl::common, shader::glsl::conv5x5_1to8_identity };
                 break;
             case conv5x5_1to8_identity_uint16:
-                stringList = { shader::io_in_uint16, "", shader::common, shader::conv5x5_1to8_identity };
+                stringList = { shader::glsl::io_in_uint16, "", shader::glsl::common, shader::glsl::conv5x5_1to8_identity };
                 break;
             case conv5x5_1to8_identity_float16:
-                stringList = { shader::io_in_float16, "", shader::common, shader::conv5x5_1to8_identity };
+                stringList = { shader::glsl::io_in_float16, "", shader::glsl::common, shader::glsl::conv5x5_1to8_identity };
                 break;
             case conv5x5_1to8_identity_float32:
-                stringList = { shader::io_in_float32, "", shader::common, shader::conv5x5_1to8_identity };
+                stringList = { shader::glsl::io_in_float32, "", shader::glsl::common, shader::glsl::conv5x5_1to8_identity };
                 break;
             case conv5x5_1to16_identity_uint8:
-                stringList = { shader::io_in_uint8, "", shader::common, shader::conv5x5_1to16_identity };
+                stringList = { shader::glsl::io_in_uint8, "", shader::glsl::common, shader::glsl::conv5x5_1to16_identity };
                 break;
             case conv5x5_1to16_identity_uint16:
-                stringList = { shader::io_in_uint16, "", shader::common, shader::conv5x5_1to16_identity };
+                stringList = { shader::glsl::io_in_uint16, "", shader::glsl::common, shader::glsl::conv5x5_1to16_identity };
                 break;
             case conv5x5_1to16_identity_float16:
-                stringList = { shader::io_in_float16, "", shader::common, shader::conv5x5_1to16_identity };
+                stringList = { shader::glsl::io_in_float16, "", shader::glsl::common, shader::glsl::conv5x5_1to16_identity };
                 break;
             case conv5x5_1to16_identity_float32:
-                stringList = { shader::io_in_float32, "", shader::common, shader::conv5x5_1to16_identity };
+                stringList = { shader::glsl::io_in_float32, "", shader::glsl::common, shader::glsl::conv5x5_1to16_identity };
                 break;
 
             case conv3x3_8to8_relu_deconv2x2_8to1_uint8:
-                stringList = { "", shader::io_out_uint8, shader::common, shader::conv3x3_8to8_relu_deconv2x2_8to1 };
+                stringList = { "", shader::glsl::io_out_uint8, shader::glsl::common, shader::glsl::conv3x3_8to8_relu_deconv2x2_8to1 };
                 break;
             case conv3x3_8to8_relu_deconv2x2_8to1_uint16:
-                stringList = { "", shader::io_out_uint16, shader::common, shader::conv3x3_8to8_relu_deconv2x2_8to1 };
+                stringList = { "", shader::glsl::io_out_uint16, shader::glsl::common, shader::glsl::conv3x3_8to8_relu_deconv2x2_8to1 };
                 break;
             case conv3x3_8to8_relu_deconv2x2_8to1_float16:
-                stringList = { "", shader::io_out_float16, shader::common, shader::conv3x3_8to8_relu_deconv2x2_8to1 };
+                stringList = { "", shader::glsl::io_out_float16, shader::glsl::common, shader::glsl::conv3x3_8to8_relu_deconv2x2_8to1 };
                 break;
             case conv3x3_8to8_relu_deconv2x2_8to1_float32:
-                stringList = { "", shader::io_out_float32, shader::common, shader::conv3x3_8to8_relu_deconv2x2_8to1 };
+                stringList = { "", shader::glsl::io_out_float32, shader::glsl::common, shader::glsl::conv3x3_8to8_relu_deconv2x2_8to1 };
                 break;
             case conv3x3_8to4_identity_pixelshuffle_4to1_add_uint8:
-                stringList = { shader::io_in_uint8, shader::io_out_uint8, shader::common, shader::conv3x3_8to4_identity_pixelshuffle_4to1_add };
+                stringList = { shader::glsl::io_in_uint8, shader::glsl::io_out_uint8, shader::glsl::common, shader::glsl::conv3x3_8to4_identity_pixelshuffle_4to1_add };
                 break;
             case conv3x3_8to4_identity_pixelshuffle_4to1_add_uint16:
-                stringList = { shader::io_in_uint16, shader::io_out_uint16, shader::common, shader::conv3x3_8to4_identity_pixelshuffle_4to1_add };
+                stringList = { shader::glsl::io_in_uint16, shader::glsl::io_out_uint16, shader::glsl::common, shader::glsl::conv3x3_8to4_identity_pixelshuffle_4to1_add };
                 break;
             case conv3x3_8to4_identity_pixelshuffle_4to1_add_float16:
-                stringList = { shader::io_in_float16, shader::io_out_float16, shader::common, shader::conv3x3_8to4_identity_pixelshuffle_4to1_add };
+                stringList = { shader::glsl::io_in_float16, shader::glsl::io_out_float16, shader::glsl::common, shader::glsl::conv3x3_8to4_identity_pixelshuffle_4to1_add };
                 break;
             case conv3x3_8to4_identity_pixelshuffle_4to1_add_float32:
-                stringList = { shader::io_in_float32, shader::io_out_float32, shader::common, shader::conv3x3_8to4_identity_pixelshuffle_4to1_add };
+                stringList = { shader::glsl::io_in_float32, shader::glsl::io_out_float32, shader::glsl::common, shader::glsl::conv3x3_8to4_identity_pixelshuffle_4to1_add };
                 break;
             case conv3x3_8to4_identity_pixelshuffle_4to1_uint8:
-                stringList = { "", shader::io_out_uint8, shader::common, shader::conv3x3_8to4_identity_pixelshuffle_4to1 };
+                stringList = { "", shader::glsl::io_out_uint8, shader::glsl::common, shader::glsl::conv3x3_8to4_identity_pixelshuffle_4to1 };
                 break;
             case conv3x3_8to4_identity_pixelshuffle_4to1_uint16:
-                stringList = { "", shader::io_out_uint16, shader::common, shader::conv3x3_8to4_identity_pixelshuffle_4to1 };
+                stringList = { "", shader::glsl::io_out_uint16, shader::glsl::common, shader::glsl::conv3x3_8to4_identity_pixelshuffle_4to1 };
                 break;
             case conv3x3_8to4_identity_pixelshuffle_4to1_float16:
-                stringList = { "", shader::io_out_float16, shader::common, shader::conv3x3_8to4_identity_pixelshuffle_4to1 };
+                stringList = { "", shader::glsl::io_out_float16, shader::glsl::common, shader::glsl::conv3x3_8to4_identity_pixelshuffle_4to1 };
                 break;
             case conv3x3_8to4_identity_pixelshuffle_4to1_float32:
-                stringList = { "", shader::io_out_float32, shader::common, shader::conv3x3_8to4_identity_pixelshuffle_4to1 };
+                stringList = { "", shader::glsl::io_out_float32, shader::glsl::common, shader::glsl::conv3x3_8to4_identity_pixelshuffle_4to1 };
                 break;
             case conv3x3_16to4_identity_pixelshuffle_4to1_uint8:
-                stringList = { "", shader::io_out_uint8, shader::common, shader::conv3x3_16to4_identity_pixelshuffle_4to1 };
+                stringList = { "", shader::glsl::io_out_uint8, shader::glsl::common, shader::glsl::conv3x3_16to4_identity_pixelshuffle_4to1 };
                 break;
             case conv3x3_16to4_identity_pixelshuffle_4to1_uint16:
-                stringList = { "", shader::io_out_uint16, shader::common, shader::conv3x3_16to4_identity_pixelshuffle_4to1 };
+                stringList = { "", shader::glsl::io_out_uint16, shader::glsl::common, shader::glsl::conv3x3_16to4_identity_pixelshuffle_4to1 };
                 break;
             case conv3x3_16to4_identity_pixelshuffle_4to1_float16:
-                stringList = { "", shader::io_out_float16, shader::common, shader::conv3x3_16to4_identity_pixelshuffle_4to1 };
+                stringList = { "", shader::glsl::io_out_float16, shader::glsl::common, shader::glsl::conv3x3_16to4_identity_pixelshuffle_4to1 };
                 break;
             case conv3x3_16to4_identity_pixelshuffle_4to1_float32:
-                stringList = { "", shader::io_out_float32, shader::common, shader::conv3x3_16to4_identity_pixelshuffle_4to1 };
+                stringList = { "", shader::glsl::io_out_float32, shader::glsl::common, shader::glsl::conv3x3_16to4_identity_pixelshuffle_4to1 };
                 break;
             case conv3x3_32to4_identity_pixelshuffle_4to1_uint8:
-                stringList = { "", shader::io_out_uint8, shader::common, shader::conv3x3_32to4_identity_pixelshuffle_4to1 };
+                stringList = { "", shader::glsl::io_out_uint8, shader::glsl::common, shader::glsl::conv3x3_32to4_identity_pixelshuffle_4to1 };
                 break;
             case conv3x3_32to4_identity_pixelshuffle_4to1_uint16:
-                stringList = { "", shader::io_out_uint16, shader::common, shader::conv3x3_32to4_identity_pixelshuffle_4to1 };
+                stringList = { "", shader::glsl::io_out_uint16, shader::glsl::common, shader::glsl::conv3x3_32to4_identity_pixelshuffle_4to1 };
                 break;
             case conv3x3_32to4_identity_pixelshuffle_4to1_float16:
-                stringList = { "", shader::io_out_float16, shader::common, shader::conv3x3_32to4_identity_pixelshuffle_4to1 };
+                stringList = { "", shader::glsl::io_out_float16, shader::glsl::common, shader::glsl::conv3x3_32to4_identity_pixelshuffle_4to1 };
                 break;
             case conv3x3_32to4_identity_pixelshuffle_4to1_float32:
-                stringList = { "", shader::io_out_float32, shader::common, shader::conv3x3_32to4_identity_pixelshuffle_4to1 };
+                stringList = { "", shader::glsl::io_out_float32, shader::glsl::common, shader::glsl::conv3x3_32to4_identity_pixelshuffle_4to1 };
                 break;
             default:
                 stringList = { "#error unknown shader", "", "", "" };
@@ -878,7 +878,7 @@ namespace ac::core::vulkan
         vk::DescriptorSet operator[](const std::uint32_t idx) const noexcept { return descriptorSets[idx]; }
 
     public:
-        vk::Result update(std::uint32_t idx, std::initializer_list<vk::Buffer> buffers) const noexcept
+        vk::Result update(const std::uint32_t idx, const std::initializer_list<vk::Buffer> buffers) const noexcept
         {
             if (idx >= descriptorSets.size() || buffers.size() == 0 || buffers.size() > Context::DeviceContext::bindingCount) return vk::Result::eErrorUnknown;
 
@@ -1817,9 +1817,9 @@ namespace ac::core::vulkan
         {
             return alphas[model.alphaIndex(l)];
         }
-        const Pipeline* pipeline(const int idx) const noexcept
+        const Pipeline* pipeline(const int i) const noexcept
         {
-            auto it = pipelines.find(idx);
+            auto it = pipelines.find(i);
             if (it != pipelines.end()) return &it->second;
 
             return nullptr;
@@ -2094,8 +2094,7 @@ ac::core::vulkan::VulkanProcessor<ac::core::model::ACNet<8>>::VulkanProcessor(co
          ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_uint16,
          ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float16,
          ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float32
-    }) {
-};
+    }) {};
 ac::core::vulkan::VulkanProcessor<ac::core::model::ACNet<8>>::~VulkanProcessor() noexcept = default;
 
 void ac::core::vulkan::VulkanProcessor<ac::core::model::ACNet<8>>::process(const Image& src, Image& dst)
@@ -2340,8 +2339,7 @@ ac::core::vulkan::VulkanProcessor<ac::core::model::ARNet<8>>::VulkanProcessor(co
          ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_uint16,
          ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float16,
          ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float32
-    }) {
-};
+    }) {};
 ac::core::vulkan::VulkanProcessor<ac::core::model::ARNet<8>>::~VulkanProcessor() noexcept = default;
 
 void ac::core::vulkan::VulkanProcessor<ac::core::model::ARNet<8>>::process(const Image& src, Image& dst)
@@ -2647,8 +2645,7 @@ ac::core::vulkan::VulkanProcessor<ac::core::model::ArtCNN<16>>::VulkanProcessor(
          ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_uint16,
          ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float16,
          ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float32
-    }) {
-};
+    }) {};
 ac::core::vulkan::VulkanProcessor<ac::core::model::ArtCNN<16>>::~VulkanProcessor() noexcept = default;
 
 void ac::core::vulkan::VulkanProcessor<ac::core::model::ArtCNN<16>>::process(const Image& src, Image& dst)
@@ -2889,8 +2886,7 @@ ac::core::vulkan::VulkanProcessor<ac::core::model::ArtCNN<32>>::VulkanProcessor(
          ShaderInfo::conv3x3_32to4_identity_pixelshuffle_4to1_uint16,
          ShaderInfo::conv3x3_32to4_identity_pixelshuffle_4to1_float16,
          ShaderInfo::conv3x3_32to4_identity_pixelshuffle_4to1_float32
-    }) {
-};
+    }) {};
 ac::core::vulkan::VulkanProcessor<ac::core::model::ArtCNN<32>>::~VulkanProcessor() noexcept = default;
 
 void ac::core::vulkan::VulkanProcessor<ac::core::model::ArtCNN<32>>::process(const Image& src, Image& dst)
@@ -3131,8 +3127,7 @@ ac::core::vulkan::VulkanProcessor<ac::core::model::FSRCNNX<8>>::VulkanProcessor(
          ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_uint16,
          ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_float16,
          ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_float32
-    }) {
-};
+    }) {};
 ac::core::vulkan::VulkanProcessor<ac::core::model::FSRCNNX<8>>::~VulkanProcessor() noexcept = default;
 
 void ac::core::vulkan::VulkanProcessor<ac::core::model::FSRCNNX<8>>::process(const Image& src, Image& dst)
@@ -3373,8 +3368,7 @@ ac::core::vulkan::VulkanProcessor<ac::core::model::FSRCNNX<16>>::VulkanProcessor
          ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_uint16,
          ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float16,
          ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float32
-    }) {
-};
+    }) {};
 ac::core::vulkan::VulkanProcessor<ac::core::model::FSRCNNX<16>>::~VulkanProcessor() noexcept = default;
 
 void ac::core::vulkan::VulkanProcessor<ac::core::model::FSRCNNX<16>>::process(const Image& src, Image& dst)

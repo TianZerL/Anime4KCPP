@@ -469,6 +469,16 @@
         <source>Cross-platform GPU acceleration requiring Vulkan 1.0+ compliant devices.</source>
         <translation>跨平台GPU加速，需要支持Vulkan1.0+标准的设备。</translation>
     </message>
+    <message>
+        <location filename="../../build_msvc/gui/i18n/i18n_marker_ac_specs_hpp.cpp" line="296"/>
+        <source>directx11</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../../build_msvc/gui/i18n/i18n_marker_ac_specs_hpp.cpp" line="297"/>
+        <source>Windows GPU acceleration requiring DirectX 11 (Feature Level 11.0+) compliant devices.</source>
+        <translation>Windows GPU加速，需要支持DirectX11（Feature Level 11.0+）标准的设备。</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>

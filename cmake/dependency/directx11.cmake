@@ -1,0 +1,5 @@
+if(NOT TARGET dep::directx11)
+    add_library(dep_directx11 INTERFACE IMPORTED)
+    target_link_libraries(dep_directx11 INTERFACE d3d11 d3dcompiler dxgi dxguid)
+    add_library(dep::directx11 ALIAS dep_directx11)
+endif()

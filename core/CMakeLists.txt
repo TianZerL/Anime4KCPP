@@ -40,46 +40,75 @@ endif()
 if(AC_CORE_WITH_VULKAN)
     include(${DEPENDENCY_DIR}/vulkan.cmake)
     include(${DEPENDENCY_DIR}/glslang.cmake)
-    include(${CMAKE_DIR}/GenVulkanShaderHeader.cmake)
+    include(${CMAKE_DIR}/GenGLSLShaderHeader.cmake)
 
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/common.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/common.hpp common)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/convert_float16_to_float32.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/convert_float16_to_float32.hpp convert_float16_to_float32)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/convert_float32_to_float16.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/convert_float32_to_float16.hpp convert_float32_to_float16)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/convert_float32_to_uint16.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/convert_float32_to_uint16.hpp convert_float32_to_uint16)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/convert_float32_to_uint8.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/convert_float32_to_uint8.hpp convert_float32_to_uint8)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/convert_uint16_to_float32.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/convert_uint16_to_float32.hpp convert_uint16_to_float32)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/convert_uint8_to_float32.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/convert_uint8_to_float32.hpp convert_uint8_to_float32)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_in_float16.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_in_float16.hpp io_in_float16)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_in_float32.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_in_float32.hpp io_in_float32)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_in_uint16.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_in_uint16.hpp io_in_uint16)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_in_uint8.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_in_uint8.hpp io_in_uint8)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_out_float16.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_out_float16.hpp io_out_float16)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_out_float32.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_out_float32.hpp io_out_float32)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_out_uint16.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_out_uint16.hpp io_out_uint16)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_out_uint8.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_out_uint8.hpp io_out_uint8)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to8_relu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to8_relu.hpp conv3x3_8to8_relu)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to8_prelu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to8_prelu.hpp conv3x3_8to8_prelu)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to8_identity_residual.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to8_identity_residual.hpp conv3x3_8to8_identity_residual)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add.hpp conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to8_prelu_conv1x1_8to8_add_prelu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to8_prelu_conv1x1_8to8_add_prelu.hpp conv3x3_8to8_prelu_conv1x1_8to8_add_prelu)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_16to16_relu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_16to16_relu.hpp conv3x3_16to16_relu)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_16to16_prelu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_16to16_prelu.hpp conv3x3_16to16_prelu)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_16to16_identity_add.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_16to16_identity_add.hpp conv3x3_16to16_identity_add)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_16to16_prelu_conv1x1_16to16_add_prelu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_16to16_prelu_conv1x1_16to16_add_prelu.hpp conv3x3_16to16_prelu_conv1x1_16to16_add_prelu)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_32to32_relu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_32to32_relu.hpp conv3x3_32to32_relu)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_32to32_identity_add.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_32to32_identity_add.hpp conv3x3_32to32_identity_add)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_1to8_relu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_1to8_relu.hpp conv3x3_1to8_relu)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_1to8_prelu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_1to8_prelu.hpp conv3x3_1to8_prelu)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_1to8_identity.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_1to8_identity.hpp conv3x3_1to8_identity)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_1to16_identity.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_1to16_identity.hpp conv3x3_1to16_identity)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_1to32_identity.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_1to32_identity.hpp conv3x3_1to32_identity)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv5x5_1to8_identity.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv5x5_1to8_identity.hpp conv5x5_1to8_identity)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv5x5_1to16_identity.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv5x5_1to16_identity.hpp conv5x5_1to16_identity)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to8_relu_deconv2x2_8to1.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to8_relu_deconv2x2_8to1.hpp conv3x3_8to8_relu_deconv2x2_8to1)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to4_identity_pixelshuffle_4to1_add.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to4_identity_pixelshuffle_4to1_add.hpp conv3x3_8to4_identity_pixelshuffle_4to1_add)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to4_identity_pixelshuffle_4to1.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to4_identity_pixelshuffle_4to1.hpp conv3x3_8to4_identity_pixelshuffle_4to1)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_16to4_identity_pixelshuffle_4to1.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_16to4_identity_pixelshuffle_4to1.hpp conv3x3_16to4_identity_pixelshuffle_4to1)
-    generate_vulkan_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_32to4_identity_pixelshuffle_4to1.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_32to4_identity_pixelshuffle_4to1.hpp conv3x3_32to4_identity_pixelshuffle_4to1)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/common.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/common.hpp common)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/convert_float16_to_float32.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/convert_float16_to_float32.hpp convert_float16_to_float32)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/convert_float32_to_float16.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/convert_float32_to_float16.hpp convert_float32_to_float16)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/convert_float32_to_uint16.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/convert_float32_to_uint16.hpp convert_float32_to_uint16)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/convert_float32_to_uint8.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/convert_float32_to_uint8.hpp convert_float32_to_uint8)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/convert_uint16_to_float32.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/convert_uint16_to_float32.hpp convert_uint16_to_float32)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/convert_uint8_to_float32.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/convert_uint8_to_float32.hpp convert_uint8_to_float32)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_in_float16.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_in_float16.hpp io_in_float16)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_in_float32.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_in_float32.hpp io_in_float32)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_in_uint16.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_in_uint16.hpp io_in_uint16)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_in_uint8.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_in_uint8.hpp io_in_uint8)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_out_float16.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_out_float16.hpp io_out_float16)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_out_float32.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_out_float32.hpp io_out_float32)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_out_uint16.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_out_uint16.hpp io_out_uint16)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/io_out_uint8.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/io_out_uint8.hpp io_out_uint8)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to8_relu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to8_relu.hpp conv3x3_8to8_relu)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to8_prelu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to8_prelu.hpp conv3x3_8to8_prelu)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to8_identity_residual.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to8_identity_residual.hpp conv3x3_8to8_identity_residual)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add.hpp conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to8_prelu_conv1x1_8to8_add_prelu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to8_prelu_conv1x1_8to8_add_prelu.hpp conv3x3_8to8_prelu_conv1x1_8to8_add_prelu)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_16to16_relu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_16to16_relu.hpp conv3x3_16to16_relu)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_16to16_prelu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_16to16_prelu.hpp conv3x3_16to16_prelu)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_16to16_identity_add.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_16to16_identity_add.hpp conv3x3_16to16_identity_add)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_16to16_prelu_conv1x1_16to16_add_prelu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_16to16_prelu_conv1x1_16to16_add_prelu.hpp conv3x3_16to16_prelu_conv1x1_16to16_add_prelu)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_32to32_relu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_32to32_relu.hpp conv3x3_32to32_relu)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_32to32_identity_add.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_32to32_identity_add.hpp conv3x3_32to32_identity_add)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_1to8_relu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_1to8_relu.hpp conv3x3_1to8_relu)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_1to8_prelu.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_1to8_prelu.hpp conv3x3_1to8_prelu)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_1to8_identity.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_1to8_identity.hpp conv3x3_1to8_identity)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_1to16_identity.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_1to16_identity.hpp conv3x3_1to16_identity)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_1to32_identity.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_1to32_identity.hpp conv3x3_1to32_identity)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv5x5_1to8_identity.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv5x5_1to8_identity.hpp conv5x5_1to8_identity)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv5x5_1to16_identity.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv5x5_1to16_identity.hpp conv5x5_1to16_identity)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to8_relu_deconv2x2_8to1.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to8_relu_deconv2x2_8to1.hpp conv3x3_8to8_relu_deconv2x2_8to1)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to4_identity_pixelshuffle_4to1_add.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to4_identity_pixelshuffle_4to1_add.hpp conv3x3_8to4_identity_pixelshuffle_4to1_add)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_8to4_identity_pixelshuffle_4to1.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_8to4_identity_pixelshuffle_4to1.hpp conv3x3_8to4_identity_pixelshuffle_4to1)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_16to4_identity_pixelshuffle_4to1.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_16to4_identity_pixelshuffle_4to1.hpp conv3x3_16to4_identity_pixelshuffle_4to1)
+    generate_glsl_shader_header(${CORE_SOURCE_DIR}/src/processor/vulkan/shaders/conv3x3_32to4_identity_pixelshuffle_4to1.comp ${CORE_BINARY_DIR}/include/AC/Core/Processor/Vulkan/Shaders/conv3x3_32to4_identity_pixelshuffle_4to1.hpp conv3x3_32to4_identity_pixelshuffle_4to1)
+endif()
+if(AC_CORE_WITH_DIRECTX11)
+    include(${DEPENDENCY_DIR}/directx11.cmake)
+    include(${CMAKE_DIR}/GenHLSLShaderHeader.cmake)
+
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/common.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/common.hpp common)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_8to8_relu.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_8to8_relu.hpp conv3x3_8to8_relu)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_8to8_prelu.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_8to8_prelu.hpp conv3x3_8to8_prelu)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_8to8_identity_residual.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_8to8_identity_residual.hpp conv3x3_8to8_identity_residual)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add.hpp conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_8to8_prelu_conv1x1_8to8_add_prelu.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_8to8_prelu_conv1x1_8to8_add_prelu.hpp conv3x3_8to8_prelu_conv1x1_8to8_add_prelu)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_16to16_relu.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_16to16_relu.hpp conv3x3_16to16_relu)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_16to16_prelu.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_16to16_prelu.hpp conv3x3_16to16_prelu)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_16to16_identity_add.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_16to16_identity_add.hpp conv3x3_16to16_identity_add)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_16to16_prelu_conv1x1_16to16_add_prelu.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_16to16_prelu_conv1x1_16to16_add_prelu.hpp conv3x3_16to16_prelu_conv1x1_16to16_add_prelu)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_32to32_relu.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_32to32_relu.hpp conv3x3_32to32_relu)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_32to32_identity_add.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_32to32_identity_add.hpp conv3x3_32to32_identity_add)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_1to8_relu.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_1to8_relu.hpp conv3x3_1to8_relu)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_1to8_prelu.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_1to8_prelu.hpp conv3x3_1to8_prelu)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_1to8_identity.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_1to8_identity.hpp conv3x3_1to8_identity)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_1to16_identity.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_1to16_identity.hpp conv3x3_1to16_identity)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_1to32_identity.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_1to32_identity.hpp conv3x3_1to32_identity)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv5x5_1to8_identity.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv5x5_1to8_identity.hpp conv5x5_1to8_identity)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv5x5_1to16_identity.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv5x5_1to16_identity.hpp conv5x5_1to16_identity)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_8to8_relu_deconv2x2_8to1.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_8to8_relu_deconv2x2_8to1.hpp conv3x3_8to8_relu_deconv2x2_8to1)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_8to4_identity_pixelshuffle_4to1_add.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_8to4_identity_pixelshuffle_4to1_add.hpp conv3x3_8to4_identity_pixelshuffle_4to1_add)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_8to4_identity_pixelshuffle_4to1.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_8to4_identity_pixelshuffle_4to1.hpp conv3x3_8to4_identity_pixelshuffle_4to1)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_16to4_identity_pixelshuffle_4to1.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_16to4_identity_pixelshuffle_4to1.hpp conv3x3_16to4_identity_pixelshuffle_4to1)
+    generate_hlsl_shader_header(${CORE_SOURCE_DIR}/src/processor/directx/shaders/conv3x3_32to4_identity_pixelshuffle_4to1.hlsl ${CORE_BINARY_DIR}/include/AC/Core/Processor/DirectX/Shaders/conv3x3_32to4_identity_pixelshuffle_4to1.hpp conv3x3_32to4_identity_pixelshuffle_4to1)
 endif()
 if(AC_CORE_WITH_OPENCL)
     include(${DEPENDENCY_DIR}/opencl.cmake)
@@ -180,6 +209,7 @@ target_sources(ac PRIVATE
     $<$<BOOL:${AC_CORE_WITH_CUDA}>:${CORE_SOURCE_DIR}/src/processor/cuda/CUDAProcessor.cpp>
     $<$<BOOL:${AC_CORE_WITH_CUDA}>:${CORE_SOURCE_DIR}/src/processor/cuda/Kernel.cu>
     $<$<BOOL:${AC_CORE_WITH_VULKAN}>:${CORE_SOURCE_DIR}/src/processor/vulkan/VulkanProcessor.cpp>
+    $<$<BOOL:${AC_CORE_WITH_DIRECTX11}>:${CORE_SOURCE_DIR}/src/processor/directx/DirectX11Processor.cpp>
 
     ${CORE_BINARY_DIR}/src/processor/cpu/Generic.cpp
     $<$<BOOL:${AC_CORE_WITH_EIGEN3}>:${CORE_BINARY_DIR}/src/processor/cpu/Eigen3.cpp>
@@ -320,6 +350,7 @@ target_link_libraries(ac PRIVATE
     $<$<BOOL:${AC_CORE_WITH_OPENCL}>:dep::opencl>
     $<$<BOOL:${AC_CORE_WITH_CUDA}>:dep::cuda>
     $<$<BOOL:${AC_CORE_WITH_VULKAN}>:dep::vulkan dep::glslang>
+    $<$<BOOL:${AC_CORE_WITH_DIRECTX11}>:dep::directx11>
 )
 
 set(AC_CORE_FEATURE_LIST
@@ -343,6 +374,7 @@ set(AC_CORE_FEATURE_LIST
     $<$<BOOL:${AC_CORE_WITH_OPENCL}>:opencl>
     $<$<BOOL:${AC_CORE_WITH_CUDA}>:cuda>
     $<$<BOOL:${AC_CORE_WITH_VULKAN}>:vulkan>
+    $<$<BOOL:${AC_CORE_WITH_DIRECTX11}>:directx11>
 )
 
 target_compile_definitions(ac PUBLIC
@@ -365,6 +397,7 @@ target_compile_definitions(ac PUBLIC
     $<$<BOOL:${AC_CORE_WITH_OPENCL}>:AC_CORE_WITH_OPENCL>
     $<$<BOOL:${AC_CORE_WITH_CUDA}>:AC_CORE_WITH_CUDA>
     $<$<BOOL:${AC_CORE_WITH_VULKAN}>:AC_CORE_WITH_VULKAN>
+    $<$<BOOL:${AC_CORE_WITH_DIRECTX11}>:AC_CORE_WITH_DIRECTX11>
     $<$<BOOL:${AC_CORE_ENABLE_FAST_MATH}>:AC_CORE_ENABLE_FAST_MATH>
     $<$<BOOL:${AC_CORE_DISABLE_IMAGE_IO}>:AC_CORE_DISABLE_IMAGE_IO>
     $<$<AND:$<BOOL:${AC_CORE_HAVE_WIN32_ALIGNED_MALLOC}>,$<BOOL:${AC_CORE_HAVE_WIN32_ALIGNED_FREE}>>:AC_CORE_HAVE_WIN32_ALIGNED_MALLOC>

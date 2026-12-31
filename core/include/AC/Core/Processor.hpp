@@ -19,6 +19,7 @@ public:
     static constexpr int OpenCL = 1;
     static constexpr int CUDA = 2;
     static constexpr int Vulkan = 3;
+    static constexpr int DirectX11 = 4;
 
 public:
     AC_CORE_EXPORT Processor() noexcept;

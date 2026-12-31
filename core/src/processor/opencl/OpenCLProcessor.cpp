@@ -3,8 +3,8 @@
 #include <memory>
 #include <sstream>
 #include <string>
-#include <vector>
 #include <utility>
+#include <vector>
 
 #if __has_include(<CL/opencl.hpp>)
 #   include <CL/opencl.hpp>

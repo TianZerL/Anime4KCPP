@@ -731,3 +731,175 @@ TEST_CASE("Vulkan processor process")
     }
 }
 #endif
+
+#ifdef AC_CORE_WITH_DIRECTX11
+TEST_CASE("DirectX11 processor process")
+{
+    std::random_device rd{};
+    std::mt19937 gen{ rd() };
+
+    ac::core::Image src{ 64, 64, 3, ac::core::Image::UInt8 };
+
+    auto length = src.size() & -4;
+    for (int i = 0; i < length; i += 4)
+    {
+        auto pixels = gen();
+        std::memcpy(src.data() + i, &pixels, 4);
+    }
+
+    SUBCASE("DirectX11 processor process with acnet-legacy-hdn0")
+    {
+        auto procRef = ac::core::Processor::create("cpu", 1, "acnet-legacy-hdn0");
+        REQUIRE(static_cast<bool>(procRef));
+        REQUIRE(procRef->ok());
+
+        auto ref = procRef->process(src, 2.0);
+        REQUIRE(procRef->ok());
+
+        auto proc = ac::core::Processor::create("directx11", 0, "acnet-legacy-hdn0");
+        REQUIRE(static_cast<bool>(proc));
+        if (!proc->ok())
+        {
+            MESSAGE("DirectX11 device not available");
+            return;
+        }
+
+        auto dst = proc->process(src, 2.0);
+        REQUIRE(proc->ok());
+
+        CHECK(psnr(dst, ref) > 48.0);
+    }
+    SUBCASE("DirectX11 processor process with acnet-f8b4")
+    {
+        auto procRef = ac::core::Processor::create("cpu", 1, "acnet-f8b4");
+        REQUIRE(static_cast<bool>(procRef));
+        REQUIRE(procRef->ok());
+
+        auto ref = procRef->process(src, 2.0);
+        REQUIRE(procRef->ok());
+
+        auto proc = ac::core::Processor::create("directx11", 0, "acnet-f8b4");
+        REQUIRE(static_cast<bool>(proc));
+        if (!proc->ok())
+        {
+            MESSAGE("DirectX11 device not available");
+            return;
+        }
+
+        auto dst = proc->process(src, 2.0);
+        REQUIRE(proc->ok());
+
+        CHECK(psnr(dst, ref) > 48.0);
+    }
+    SUBCASE("DirectX11 processor process with arnet-f8b8")
+    {
+        auto procRef = ac::core::Processor::create("cpu", 1, "arnet-f8b8");
+        REQUIRE(static_cast<bool>(procRef));
+        REQUIRE(procRef->ok());
+
+        auto ref = procRef->process(src, 2.0);
+        REQUIRE(procRef->ok());
+
+        auto proc = ac::core::Processor::create("directx11", 0, "arnet-f8b8");
+        REQUIRE(static_cast<bool>(proc));
+        if (!proc->ok())
+        {
+            MESSAGE("DirectX11 device not available");
+            return;
+        }
+
+        auto dst = proc->process(src, 2.0);
+        REQUIRE(proc->ok());
+
+        CHECK(psnr(dst, ref) > 48.0);
+    }
+    SUBCASE("DirectX11 processor process with artcnn-c4f16")
+    {
+        auto procRef = ac::core::Processor::create("cpu", 1, "artcnn-c4f16");
+        REQUIRE(static_cast<bool>(procRef));
+        REQUIRE(procRef->ok());
+
+        auto ref = procRef->process(src, 2.0);
+        REQUIRE(procRef->ok());
+
+        auto proc = ac::core::Processor::create("directx11", 0, "artcnn-c4f16");
+        REQUIRE(static_cast<bool>(proc));
+        if (!proc->ok())
+        {
+            MESSAGE("DirectX11 device not available");
+            return;
+        }
+
+        auto dst = proc->process(src, 2.0);
+        REQUIRE(proc->ok());
+
+        CHECK(psnr(dst, ref) > 48.0);
+    }
+    SUBCASE("DirectX11 processor process with artcnn-c4f32")
+    {
+        auto procRef = ac::core::Processor::create("cpu", 1, "artcnn-c4f32");
+        REQUIRE(static_cast<bool>(procRef));
+        REQUIRE(procRef->ok());
+
+        auto ref = procRef->process(src, 2.0);
+        REQUIRE(procRef->ok());
+
+        auto proc = ac::core::Processor::create("directx11", 0, "artcnn-c4f32");
+        REQUIRE(static_cast<bool>(proc));
+        if (!proc->ok())
+        {
+            MESSAGE("DirectX11 device not available");
+            return;
+        }
+
+        auto dst = proc->process(src, 2.0);
+        REQUIRE(proc->ok());
+
+        CHECK(psnr(dst, ref) > 48.0);
+    }
+    SUBCASE("DirectX11 processor process with fsrcnnx-f8b4")
+    {
+        auto procRef = ac::core::Processor::create("cpu", 1, "fsrcnnx-f8b4");
+        REQUIRE(static_cast<bool>(procRef));
+        REQUIRE(procRef->ok());
+
+        auto ref = procRef->process(src, 2.0);
+        REQUIRE(procRef->ok());
+
+        auto proc = ac::core::Processor::create("directx11", 0, "fsrcnnx-f8b4");
+        REQUIRE(static_cast<bool>(proc));
+        if (!proc->ok())
+        {
+            MESSAGE("DirectX11 device not available");
+            return;
+        }
+
+        auto dst = proc->process(src, 2.0);
+        REQUIRE(proc->ok());
+
+        CHECK(psnr(dst, ref) > 48.0);
+    }
+    SUBCASE("DirectX11 processor process with fsrcnnx-f16b4")
+    {
+        auto procRef = ac::core::Processor::create("cpu", 1, "fsrcnnx-f16b4");
+        REQUIRE(static_cast<bool>(procRef));
+        REQUIRE(procRef->ok());
+
+        auto ref = procRef->process(src, 2.0);
+        REQUIRE(procRef->ok());
+
+        auto proc = ac::core::Processor::create("directx11", 0, "fsrcnnx-f16b4");
+        REQUIRE(static_cast<bool>(proc));
+        if (!proc->ok())
+        {
+            MESSAGE("DirectX11 device not available");
+            return;
+        }
+
+        auto dst = proc->process(src, 2.0);
+        REQUIRE(proc->ok());
+
+        CHECK(psnr(dst, ref) > 48.0);
+    }
+}
+#endif

@@ -241,6 +241,9 @@ const char* ac_processor_info(const int processor_type)
 #ifdef AC_CORE_WITH_VULKAN
     case AC_PROCESSOR_VULKAN: return ac::core::Processor::info<ac::core::Processor::Vulkan>();
 #endif
+#ifdef AC_CORE_WITH_DIRECTX11
+    case AC_PROCESSOR_DIRECTX11: return ac::core::Processor::info<ac::core::Processor::DirectX11>();
+#endif
     default: return "unsupported processor";
     }
 }

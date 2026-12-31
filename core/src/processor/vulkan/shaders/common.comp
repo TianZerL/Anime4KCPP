@@ -22,9 +22,9 @@
 #endif
 
 #define Identity(v) (v)
-#define ReLU(v) (max(v, 0.0))
-#define LReLU(v, n) (max(v, v * n))
-#define PReLU(v, n) (max(v, 0.0) + n * min(v, 0.0))
+#define ReLU(v) (max((v), 0.0))
+#define LReLU(v, n) (max((v), (v) * (n)))
+#define PReLU(v, n) (max((v), 0.0) + (n) * min((v), 0.0))
 
 layout(local_size_x_id = 0, local_size_y_id = 1, local_size_z_id = 2) in;
 

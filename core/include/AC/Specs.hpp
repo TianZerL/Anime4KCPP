@@ -294,6 +294,12 @@ namespace ac::specs
             "Cross-platform GPU acceleration requiring Vulkan 1.0+ compliant devices."
         },
 #   endif
+#   ifdef AC_CORE_WITH_DIRECTX11
+        {
+            "directx11",
+            "Windows GPU acceleration requiring DirectX 11 (Feature Level 11.0+) compliant devices."
+        },
+#   endif
     };
 }
 

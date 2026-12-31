@@ -10,9 +10,9 @@
 #endif
 
 #define Identity(v) (v)
-#define ReLU(v) (fmax(v, 0.0f))
-#define LReLU(v, n) (fmax(v, v * n))
-#define PReLU(v, n) (fmax(v, 0.0f) + n * fmin(v, 0.0f))
+#define ReLU(v) (fmax((v), 0.0f))
+#define LReLU(v, n) (fmax((v), (v) * (n)))
+#define PReLU(v, n) (fmax((v), 0.0f) + (n) * fmin((v), 0.0f))
 
 constant sampler_t n_sampler = CLK_NORMALIZED_COORDS_FALSE | CLK_ADDRESS_CLAMP_TO_EDGE | CLK_FILTER_NEAREST;
 
