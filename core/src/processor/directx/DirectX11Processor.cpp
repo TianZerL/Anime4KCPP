@@ -264,73 +264,35 @@ namespace ac::core::directx11
         }
     };
 
-    class Buffer
+    class CBuffer
     {
     public:
-        Buffer(Context& context, std::size_t size, const void* data, UINT bindFlag, HRESULT* err) noexcept
+        CBuffer(Context& context, std::size_t size, const void* data, HRESULT* err) noexcept
         {
             if (err) *err = S_OK;
 
-            if (!context.device || size == 0)
+            if (!context.device || size == 0 || !data)
             {
                 if (err) *err = E_INVALIDARG;
                 return;
             }
-            {
-                D3D11_BUFFER_DESC desc{};
-                desc.ByteWidth = static_cast<UINT>(size);
-                desc.Usage = D3D11_USAGE_IMMUTABLE;
-                desc.BindFlags = bindFlag;
+            D3D11_BUFFER_DESC desc{};
+            desc.ByteWidth = static_cast<UINT>(size);
+            desc.Usage = D3D11_USAGE_IMMUTABLE;
+            desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
 
-                D3D11_SUBRESOURCE_DATA initData{};
-                initData.pSysMem = data;
+            D3D11_SUBRESOURCE_DATA initData{};
+            initData.pSysMem = data;
 
-                auto hr = context.device->CreateBuffer(&desc, &initData, &buffer);
-                if (err) *err = hr;
-                if (FAILED(hr)) return;
-            }
-            if (bindFlag & D3D11_BIND_SHADER_RESOURCE)
-            {
-                if (size % sizeof(float) == 0)
-                {
-                    D3D11_SHADER_RESOURCE_VIEW_DESC desc{};
-                    desc.Format = DXGI_FORMAT_R32_FLOAT;
-                    desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
-                    desc.Buffer.FirstElement = 0;
-                    desc.Buffer.NumElements = static_cast<UINT>(size) / sizeof(float);
-                    auto hr = context.device->CreateShaderResourceView(buffer.Get(), &desc, &ShaderResourceViewFloat1);
-                    if (err) *err = hr;
-                    if (FAILED(hr)) return;
-                }
-                if (size % (4 * sizeof(float)) == 0)
-                {
-                    D3D11_SHADER_RESOURCE_VIEW_DESC desc{};
-                    desc.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
-                    desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
-                    desc.Buffer.FirstElement = 0;
-                    desc.Buffer.NumElements = static_cast<UINT>(size) / (4 * sizeof(float));
-                    auto hr = context.device->CreateShaderResourceView(buffer.Get(), &desc, &ShaderResourceViewFloat4);
-                    if (err) *err = hr;
-                    if (FAILED(hr)) return;
-                }
-            }
+            auto hr = context.device->CreateBuffer(&desc, &initData, &buffer);
+            if (err) *err = hr;
+            if (FAILED(hr)) return;
         }
 
         operator ID3D11Buffer* () const noexcept { return buffer.Get(); }
 
-        ID3D11ShaderResourceView* float4() noexcept
-        {
-            return ShaderResourceViewFloat4.Get();
-        }
-        ID3D11ShaderResourceView* float1() noexcept
-        {
-            return ShaderResourceViewFloat1.Get();
-        }
-
     private:
         Microsoft::WRL::ComPtr<ID3D11Buffer> buffer{};
-        Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> ShaderResourceViewFloat1{};
-        Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> ShaderResourceViewFloat4{};
     };
 
     class DeviceImage
@@ -853,36 +815,36 @@ namespace ac::core::directx11
             for (int i = 0; i < model.kernels(); i++)
             {
                 int layer = model.kernelLayer(i);
-                kernels.emplace_back(context, model.kernelSize(layer), model.kernel(layer), D3D11_BIND_SHADER_RESOURCE, &err);
+                kernels.emplace_back(context, model.kernelSize(layer), model.kernel(layer), &err);
                 if (FAILED(err)) return;
             }
 
             for (int i = 0; i < model.biases(); i++)
             {
                 int layer = model.biasLayer(i);
-                biases.emplace_back(context, model.biasSize(layer), model.bias(layer), D3D11_BIND_SHADER_RESOURCE, &err);
+                biases.emplace_back(context, model.biasSize(layer), model.bias(layer), &err);
                 if (FAILED(err)) return;
             }
 
             for (int i = 0; i < model.alphas(); i++)
             {
                 int layer = model.alphaLayer(i);
-                alphas.emplace_back(context, model.alphaSize(layer), model.alpha(layer), D3D11_BIND_SHADER_RESOURCE, &err);
+                alphas.emplace_back(context, model.alphaSize(layer), model.alpha(layer), &err);
                 if (FAILED(err)) return;
             }
         }
         ~DirectX11ProcessorSeqCNN() noexcept override = default;
 
     protected:
-        Buffer& kernel(const int l) noexcept
+        CBuffer& kernel(const int l) noexcept
         {
             return kernels[model.kernelIndex(l)];
         }
-        Buffer& bias(const int l) noexcept
+        CBuffer& bias(const int l) noexcept
         {
             return biases[model.biasIndex(l)];
         }
-        Buffer& alpha(const int l) noexcept
+        CBuffer& alpha(const int l) noexcept
         {
             return alphas[model.alphaIndex(l)];
         }
@@ -896,9 +858,9 @@ namespace ac::core::directx11
 
     protected:
         Model model;
-        std::vector<Buffer> kernels{};
-        std::vector<Buffer> biases{};
-        std::vector<Buffer> alphas{};
+        std::vector<CBuffer> kernels{};
+        std::vector<CBuffer> biases{};
+        std::vector<CBuffer> alphas{};
 
         std::unordered_map<int, ComputeShader> computeShaders{};
 
@@ -973,14 +935,14 @@ void ac::core::directx11::DirectX11Processor<ac::core::model::ACNetLegacy>::proc
 
         ccmd.copyResource(in, inStaging);
 
-        err = ccmd.dispatch2D(conv3x3_1to8_relu, { in.srv(), kernel(l).float1(), bias(l).float1() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv3x3_1to8_relu, { in.srv() }, { tmpO->uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
         std::swap(tmpI, tmpO);
         for (int i = 0; i < model.blocks() - 1; i++)
         {
-            err = ccmd.dispatch2D(conv3x3_8to8_relu, { tmpI->srv(), kernel(l).float4(), bias(l).float4() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
+            err = ccmd.dispatch2D(conv3x3_8to8_relu, { tmpI->srv() }, { tmpO->uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
             std::swap(tmpI, tmpO);
         }
-        err = ccmd.dispatch2D(conv3x3_8to8_relu_deconv2x2_8to1, { tmpI->srv(), kernel(l).float4(), bias(l).float4(), kernel(l + 1).float4() }, { out.uav() }, in.width(), in.height()); if (FAILED(err)) return;
+        err = ccmd.dispatch2D(conv3x3_8to8_relu_deconv2x2_8to1, { tmpI->srv() }, { out.uav() }, { kernel(l), bias(l), kernel(l + 1) }, in.width(), in.height()); if (FAILED(err)) return;
 
         ccmd.copyResource(outStaging, out);
 
@@ -1063,14 +1025,14 @@ void ac::core::directx11::DirectX11Processor<ac::core::model::ACNet<8>>::process
 
         ccmd.copyResource(in, inStaging);
 
-        err = ccmd.dispatch2D(conv3x3_1to8_prelu, { in.srv(), kernel(l).float1(), bias(l).float1(), alpha(l).float1() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv3x3_1to8_prelu, { in.srv() }, { tmpO->uav() }, { kernel(l), bias(l), alpha(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
         std::swap(tmpI, tmpO);
         for (int i = 0; i < model.blocks(); i++)
         {
-            err = ccmd.dispatch2D(conv3x3_8to8_prelu, { tmpI->srv(), kernel(l).float4(), bias(l).float4(), alpha(l).float4() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
+            err = ccmd.dispatch2D(conv3x3_8to8_prelu, { tmpI->srv() }, { tmpO->uav() }, { kernel(l), bias(l), alpha(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
             std::swap(tmpI, tmpO);
         }
-        err = ccmd.dispatch2D(conv3x3_8to4_identity_pixelshuffle_4to1_add, { tmpI->srv(), in.srv(), kernel(l).float4(), bias(l).float4() }, { out.uav() }, in.width(), in.height()); if (FAILED(err)) return;
+        err = ccmd.dispatch2D(conv3x3_8to4_identity_pixelshuffle_4to1_add, { tmpI->srv(), in.srv() }, { out.uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return;
 
         ccmd.copyResource(outStaging, out);
 
@@ -1109,7 +1071,7 @@ private:
     util::ThreadLocal<ImageBuffer> outImageBuffers{};
     util::ThreadLocal<ImageBuffer> outStagingImageBuffers{};
 
-    std::vector<Buffer> cbuffers{};
+    std::vector<CBuffer> params{};
 };
 
 ac::core::directx11::DirectX11Processor<ac::core::model::ARNet<8>>::DirectX11Processor(const int device, const model::ARNet<8>& model) noexcept
@@ -1124,10 +1086,10 @@ ac::core::directx11::DirectX11Processor<ac::core::model::ARNet<8>>::DirectX11Pro
     auto& err = errors.local();
     if (FAILED(err)) return;
 
-    struct alignas(16) Params { float scale; } params[2]{ 0.2f, 0.2f };
+    struct alignas(16) ShaderParams { float scale; } shaderParams[2]{ 0.2f, 0.2f };
 
-    cbuffers.emplace_back(context, sizeof(params[0]), &params[0], D3D11_BIND_CONSTANT_BUFFER, &err); if (FAILED(err)) return;
-    cbuffers.emplace_back(context, sizeof(params[1]), &params[1], D3D11_BIND_CONSTANT_BUFFER, &err); if (FAILED(err)) return;
+    params.emplace_back(context, sizeof(shaderParams[0]), &shaderParams[0], &err); if (FAILED(err)) return;
+    params.emplace_back(context, sizeof(shaderParams[1]), &shaderParams[1], &err); if (FAILED(err)) return;
 };
 ac::core::directx11::DirectX11Processor<ac::core::model::ARNet<8>>::~DirectX11Processor() noexcept = default;
 
@@ -1175,20 +1137,20 @@ void ac::core::directx11::DirectX11Processor<ac::core::model::ARNet<8>>::process
 
         ccmd.copyResource(in, inStaging);
 
-        err = ccmd.dispatch2D(conv3x3_1to8_identity, { in.srv(), kernel(l).float1(), bias(l).float1() }, { feat.uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
-        err = ccmd.dispatch2D(conv3x3_8to8_prelu, { feat.srv(), kernel(l).float4(), bias(l).float4(), alpha(l).float4() }, { tmpResM->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
-        err = ccmd.dispatch2D(conv3x3_8to8_identity_residual, { tmpResM->srv(), feat.srv(), kernel(l).float4(), bias(l).float4() }, { tmpResO->uav() }, { cbuffers[0] }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv3x3_1to8_identity, { in.srv() }, { feat.uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv3x3_8to8_prelu, { feat.srv() }, { tmpResM->uav() }, { kernel(l), bias(l), alpha(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv3x3_8to8_identity_residual, { tmpResM->srv(), feat.srv() }, { tmpResO->uav() }, { kernel(l), bias(l), params[0] }, in.width(), in.height()); if (FAILED(err)) return; l++;
         std::swap(tmpResI, tmpResO);
         for (int i = 0; i < model.blocks() - 2; i++)
         {
-            err = ccmd.dispatch2D(conv3x3_8to8_prelu, { tmpResI->srv(), kernel(l).float4(), bias(l).float4(), alpha(l).float4() }, { tmpResM->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
-            err = ccmd.dispatch2D(conv3x3_8to8_identity_residual, { tmpResM->srv(), tmpResI->srv(), kernel(l).float4(), bias(l).float4() }, { tmpResO->uav() }, { cbuffers[0] }, in.width(), in.height()); if (FAILED(err)) return; l++;
+            err = ccmd.dispatch2D(conv3x3_8to8_prelu, { tmpResI->srv() }, { tmpResM->uav() }, { kernel(l), bias(l), alpha(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
+            err = ccmd.dispatch2D(conv3x3_8to8_identity_residual, { tmpResM->srv(), tmpResI->srv() }, { tmpResO->uav() }, { kernel(l), bias(l), params[0] }, in.width(), in.height()); if (FAILED(err)) return; l++;
             std::swap(tmpResI, tmpResO);
         }
-        err = ccmd.dispatch2D(conv3x3_8to8_prelu, { tmpResI->srv(), kernel(l).float4(), bias(l).float4(), alpha(l).float4() }, { tmpResM->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
-        err = ccmd.dispatch2D(conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add, { tmpResM->srv(), tmpResI->srv(), feat.srv(), kernel(l).float4(), bias(l).float4(), kernel(l + 1).float4(), bias(l + 1).float4(), alpha(l + 1).float4() }, { tmpResO->uav() }, { cbuffers[1] }, in.width(), in.height()); if (FAILED(err)) return; l += 2;
+        err = ccmd.dispatch2D(conv3x3_8to8_prelu, { tmpResI->srv() }, { tmpResM->uav() }, { kernel(l), bias(l), alpha(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add, { tmpResM->srv(), tmpResI->srv(), feat.srv() }, { tmpResO->uav() }, { kernel(l), bias(l), kernel(l + 1), bias(l + 1), alpha(l + 1), params[1] }, in.width(), in.height()); if (FAILED(err)) return; l += 2;
         std::swap(tmpResI, tmpResO);
-        err = ccmd.dispatch2D(conv3x3_8to4_identity_pixelshuffle_4to1_add, { tmpResI->srv(), in.srv(), kernel(l).float4(), bias(l).float4() }, { out.uav() }, in.width(), in.height()); if (FAILED(err)) return;
+        err = ccmd.dispatch2D(conv3x3_8to4_identity_pixelshuffle_4to1_add, { tmpResI->srv(), in.srv() }, { out.uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return;
 
         ccmd.copyResource(outStaging, out);
 
@@ -1276,17 +1238,17 @@ void ac::core::directx11::DirectX11Processor<ac::core::model::ArtCNN<16>>::proce
 
         ccmd.copyResource(in, inStaging);
 
-        err = ccmd.dispatch2D(conv3x3_1to16_identity, { in.srv(), kernel(l).float1(), bias(l).float1() }, { feat.uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
-        err = ccmd.dispatch2D(conv3x3_16to16_relu, { feat.srv(), kernel(l).float4(), bias(l).float4() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv3x3_1to16_identity, { in.srv() }, { feat.uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv3x3_16to16_relu, { feat.srv() }, { tmpO->uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
         std::swap(tmpI, tmpO);
         for (int i = 0; i < model.blocks() - 1; i++)
         {
-            err = ccmd.dispatch2D(conv3x3_16to16_relu, { tmpI->srv(), kernel(l).float4(), bias(l).float4() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
+            err = ccmd.dispatch2D(conv3x3_16to16_relu, { tmpI->srv() }, { tmpO->uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
             std::swap(tmpI, tmpO);
         }
-        err = ccmd.dispatch2D(conv3x3_16to16_identity_add, { tmpI->srv(), feat.srv(), kernel(l).float4(), bias(l).float4() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv3x3_16to16_identity_add, { tmpI->srv(), feat.srv() }, { tmpO->uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
         std::swap(tmpI, tmpO);
-        err = ccmd.dispatch2D(conv3x3_16to4_identity_pixelshuffle_4to1, { tmpI->srv(), kernel(l).float4(), bias(l).float4() }, { out.uav() }, in.width(), in.height()); if (FAILED(err)) return;
+        err = ccmd.dispatch2D(conv3x3_16to4_identity_pixelshuffle_4to1, { tmpI->srv() }, { out.uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return;
 
         ccmd.copyResource(outStaging, out);
 
@@ -1374,17 +1336,17 @@ void ac::core::directx11::DirectX11Processor<ac::core::model::ArtCNN<32>>::proce
 
         ccmd.copyResource(in, inStaging);
 
-        err = ccmd.dispatch2D(conv3x3_1to32_identity, { in.srv(), kernel(l).float1(), bias(l).float1() }, { feat.uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
-        err = ccmd.dispatch2D(conv3x3_32to32_relu, { feat.srv(), kernel(l).float4(), bias(l).float4() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv3x3_1to32_identity, { in.srv() }, { feat.uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv3x3_32to32_relu, { feat.srv() }, { tmpO->uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
         std::swap(tmpI, tmpO);
         for (int i = 0; i < model.blocks() - 1; i++)
         {
-            err = ccmd.dispatch2D(conv3x3_32to32_relu, { tmpI->srv(), kernel(l).float4(), bias(l).float4() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
+            err = ccmd.dispatch2D(conv3x3_32to32_relu, { tmpI->srv() }, { tmpO->uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
             std::swap(tmpI, tmpO);
         }
-        err = ccmd.dispatch2D(conv3x3_32to32_identity_add, { tmpI->srv(), feat.srv(), kernel(l).float4(), bias(l).float4() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv3x3_32to32_identity_add, { tmpI->srv(), feat.srv() }, { tmpO->uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
         std::swap(tmpI, tmpO);
-        err = ccmd.dispatch2D(conv3x3_32to4_identity_pixelshuffle_4to1, { tmpI->srv(), kernel(l).float4(), bias(l).float4() }, { out.uav() }, in.width(), in.height()); if (FAILED(err)) return;
+        err = ccmd.dispatch2D(conv3x3_32to4_identity_pixelshuffle_4to1, { tmpI->srv() }, { out.uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return;
 
         ccmd.copyResource(outStaging, out);
 
@@ -1472,17 +1434,17 @@ void ac::core::directx11::DirectX11Processor<ac::core::model::FSRCNNX<8>>::proce
 
         ccmd.copyResource(in, inStaging);
 
-        err = ccmd.dispatch2D(conv5x5_1to8_identity, { in.srv(), kernel(l).float1(), bias(l).float1() }, { feat.uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
-        err = ccmd.dispatch2D(conv3x3_8to8_prelu, { feat.srv(), kernel(l).float4(), bias(l).float4(), alpha(l).float4() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv5x5_1to8_identity, { in.srv() }, { feat.uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv3x3_8to8_prelu, { feat.srv() }, { tmpO->uav() }, { kernel(l), bias(l), alpha(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
         std::swap(tmpI, tmpO);
         for (int i = 0; i < model.blocks() - 2; i++)
         {
-            err = ccmd.dispatch2D(conv3x3_8to8_prelu, { tmpI->srv(), kernel(l).float4(), bias(l).float4(), alpha(l).float4() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
+            err = ccmd.dispatch2D(conv3x3_8to8_prelu, { tmpI->srv() }, { tmpO->uav() }, { kernel(l), bias(l), alpha(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
             std::swap(tmpI, tmpO);
         }
-        err = ccmd.dispatch2D(conv3x3_8to8_prelu_conv1x1_8to8_add_prelu, { tmpI->srv(), feat.srv(), kernel(l).float4(), bias(l).float4(), alpha(l).float4(), kernel(l + 1).float4(), bias(l + 1).float4(), alpha(l + 1).float4() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l += 2;
+        err = ccmd.dispatch2D(conv3x3_8to8_prelu_conv1x1_8to8_add_prelu, { tmpI->srv(), feat.srv() }, { tmpO->uav() }, { kernel(l), bias(l), alpha(l), kernel(l + 1), bias(l + 1), alpha(l + 1) }, in.width(), in.height()); if (FAILED(err)) return; l += 2;
         std::swap(tmpI, tmpO);
-        err = ccmd.dispatch2D(conv3x3_8to4_identity_pixelshuffle_4to1, { tmpI->srv(), kernel(l).float4(), bias(l).float4() }, { out.uav() }, in.width(), in.height()); if (FAILED(err)) return;
+        err = ccmd.dispatch2D(conv3x3_8to4_identity_pixelshuffle_4to1, { tmpI->srv() }, { out.uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return;
 
         ccmd.copyResource(outStaging, out);
 
@@ -1570,17 +1532,17 @@ void ac::core::directx11::DirectX11Processor<ac::core::model::FSRCNNX<16>>::proc
 
         ccmd.copyResource(in, inStaging);
 
-        err = ccmd.dispatch2D(conv5x5_1to16_identity, { in.srv(), kernel(l).float1(), bias(l).float1() }, { feat.uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
-        err = ccmd.dispatch2D(conv3x3_16to16_prelu, { feat.srv(), kernel(l).float4(), bias(l).float4(), alpha(l).float4() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv5x5_1to16_identity, { in.srv() }, { feat.uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
+        err = ccmd.dispatch2D(conv3x3_16to16_prelu, { feat.srv() }, { tmpO->uav() }, { kernel(l), bias(l), alpha(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
         std::swap(tmpI, tmpO);
         for (int i = 0; i < model.blocks() - 2; i++)
         {
-            err = ccmd.dispatch2D(conv3x3_16to16_prelu, { tmpI->srv(), kernel(l).float4(), bias(l).float4(), alpha(l).float4() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l++;
+            err = ccmd.dispatch2D(conv3x3_16to16_prelu, { tmpI->srv() }, { tmpO->uav() }, { kernel(l), bias(l), alpha(l) }, in.width(), in.height()); if (FAILED(err)) return; l++;
             std::swap(tmpI, tmpO);
         }
-        err = ccmd.dispatch2D(conv3x3_16to16_prelu_conv1x1_16to16_add_prelu, { tmpI->srv(), feat.srv(), kernel(l).float4(), bias(l).float4(), alpha(l).float4(), kernel(l + 1).float4(), bias(l + 1).float4(), alpha(l + 1).float4() }, { tmpO->uav() }, in.width(), in.height()); if (FAILED(err)) return; l += 2;
+        err = ccmd.dispatch2D(conv3x3_16to16_prelu_conv1x1_16to16_add_prelu, { tmpI->srv(), feat.srv() }, { tmpO->uav() }, { kernel(l), bias(l), alpha(l), kernel(l + 1), bias(l + 1), alpha(l + 1) }, in.width(), in.height()); if (FAILED(err)) return; l += 2;
         std::swap(tmpI, tmpO);
-        err = ccmd.dispatch2D(conv3x3_16to4_identity_pixelshuffle_4to1, { tmpI->srv(), kernel(l).float4(), bias(l).float4() }, { out.uav() }, in.width(), in.height()); if (FAILED(err)) return;
+        err = ccmd.dispatch2D(conv3x3_16to4_identity_pixelshuffle_4to1, { tmpI->srv() }, { out.uav() }, { kernel(l), bias(l) }, in.width(), in.height()); if (FAILED(err)) return;
 
         ccmd.copyResource(outStaging, out);
 

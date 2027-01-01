@@ -1,10 +1,11 @@
 //#include "common.hlsl"
 
 Texture2DArray<float4> src : register(t0);
-Buffer<float4> kernels : register(t1);
-Buffer<float4> biases : register(t2);
-Buffer<float4> alphas : register(t3);
 RWTexture2DArray<float4> dst : register(u0);
+
+cbuffer Kernel : register(b0) { float4 kernels[(16 * 3 * 3 * 16) / 4]; };
+cbuffer Bias : register(b1) { float4 biases[16 / 4]; };
+cbuffer Alpha : register(b2) { float4 alphas[16 / 4]; };
 
 [numthreads(16, 8, 1)]
 void main(const uint3 tid : SV_DispatchThreadID)
@@ -15,18 +16,18 @@ void main(const uint3 tid : SV_DispatchThreadID)
     const int2 p = int2(tid.xy);
     if (p.x >= int(src_width) || p.y >= int(src_height)) return;
 
-    const int i_chunk_count = 16 / 4;
-    const int n_chunk_count = 16 / 16;
+    const uint i_chunk_count = 16 / 4;
+    const uint n_chunk_count = 16 / 16;
 
-    const int x0 = clamp(p.x - 1, 0, int(src_width) - 1);
-    const int x1 = p.x;
-    const int x2 = clamp(p.x + 1, 0, int(src_width) - 1);
-    const int y0 = clamp(p.y - 1, 0, int(src_height) - 1);
-    const int y1 = p.y;
-    const int y2 = clamp(p.y + 1, 0, int(src_height) - 1);
+    const uint x0 = uint(clamp(p.x - 1, 0, int(src_width) - 1));
+    const uint x1 = uint(p.x);
+    const uint x2 = uint(clamp(p.x + 1, 0, int(src_width) - 1));
+    const uint y0 = uint(clamp(p.y - 1, 0, int(src_height) - 1));
+    const uint y1 = uint(p.y);
+    const uint y2 = uint(clamp(p.y + 1, 0, int(src_height) - 1));
 
     [unroll]
-    for (int n_chunk = 0; n_chunk < n_chunk_count; n_chunk++)
+    for (uint n_chunk = 0; n_chunk < n_chunk_count; n_chunk++)
     {
         float4 out0 = biases[n_chunk * 4 + 0];
         float4 out1 = biases[n_chunk * 4 + 1];
@@ -34,7 +35,7 @@ void main(const uint3 tid : SV_DispatchThreadID)
         float4 out3 = biases[n_chunk * 4 + 3];
 
         [loop]
-        for (int i_chunk = 0; i_chunk < i_chunk_count; i_chunk++)
+        for (uint i_chunk = 0; i_chunk < i_chunk_count; i_chunk++)
         {
             const float4 r0 = src.Load(int4(x0, y0, i_chunk, 0));
             const float4 r1 = src.Load(int4(x1, y0, i_chunk, 0));
@@ -45,12 +46,11 @@ void main(const uint3 tid : SV_DispatchThreadID)
             const float4 r6 = src.Load(int4(x0, y2, i_chunk, 0));
             const float4 r7 = src.Load(int4(x1, y2, i_chunk, 0));
             const float4 r8 = src.Load(int4(x2, y2, i_chunk, 0));
-
             {
                 [unroll]
-                for (int n = 0; n < 4; n++)
+                for (uint n = 0; n < 4; n++)
                 {
-                    const int k = (n + (n_chunk * 4 + 0) * 4) * 9 * i_chunk_count;
+                    const uint k = (n + (n_chunk * 4 + 0) * 4) * 9 * i_chunk_count;
                     const float4 s =
                         r0 * kernels[k + i_chunk_count * 0 + i_chunk] +
                         r1 * kernels[k + i_chunk_count * 1 + i_chunk] +
@@ -65,12 +65,11 @@ void main(const uint3 tid : SV_DispatchThreadID)
                     out0[n] += (s.x + s.y) + (s.z + s.w);
                 }
             }
-
             {
                 [unroll]
-                for (int n = 0; n < 4; n++)
+                for (uint n = 0; n < 4; n++)
                 {
-                    const int k = (n + (n_chunk * 4 + 1) * 4) * 9 * i_chunk_count;
+                    const uint k = (n + (n_chunk * 4 + 1) * 4) * 9 * i_chunk_count;
                     const float4 s =
                         r0 * kernels[k + i_chunk_count * 0 + i_chunk] +
                         r1 * kernels[k + i_chunk_count * 1 + i_chunk] +
@@ -85,12 +84,11 @@ void main(const uint3 tid : SV_DispatchThreadID)
                     out1[n] += (s.x + s.y) + (s.z + s.w);
                 }
             }
-
             {
                 [unroll]
-                for (int n = 0; n < 4; n++)
+                for (uint n = 0; n < 4; n++)
                 {
-                    const int k = (n + (n_chunk * 4 + 2) * 4) * 9 * i_chunk_count;
+                    const uint k = (n + (n_chunk * 4 + 2) * 4) * 9 * i_chunk_count;
                     const float4 s =
                         r0 * kernels[k + i_chunk_count * 0 + i_chunk] +
                         r1 * kernels[k + i_chunk_count * 1 + i_chunk] +
@@ -105,12 +103,11 @@ void main(const uint3 tid : SV_DispatchThreadID)
                     out2[n] += (s.x + s.y) + (s.z + s.w);
                 }
             }
-
             {
                 [unroll]
-                for (int n = 0; n < 4; n++)
+                for (uint n = 0; n < 4; n++)
                 {
-                    const int k = (n + (n_chunk * 4 + 3) * 4) * 9 * i_chunk_count;
+                    const uint k = (n + (n_chunk * 4 + 3) * 4) * 9 * i_chunk_count;
                     const float4 s =
                         r0 * kernels[k + i_chunk_count * 0 + i_chunk] +
                         r1 * kernels[k + i_chunk_count * 1 + i_chunk] +

@@ -1,10 +1,11 @@
 //#include "common.hlsl"
 
 Texture2DArray<float4> src : register(t0);
-Buffer<float4> kernels : register(t1);
-Buffer<float4> biases : register(t2);
-Buffer<float4> alphas : register(t3);
 RWTexture2DArray<float4> dst : register(u0);
+
+cbuffer Kernel : register(b0) { float4 kernels[(8 * 3 * 3 * 8) / 4]; };
+cbuffer Bias : register(b1) { float4 biases[8 / 4]; };
+cbuffer Alpha : register(b2) { float4 alphas[8 / 4]; };
 
 [numthreads(16, 8, 1)]
 void main(const uint3 tid : SV_DispatchThreadID)
@@ -15,16 +16,15 @@ void main(const uint3 tid : SV_DispatchThreadID)
     const int2 p = int2(tid.xy);
     if (p.x >= int(src_width) || p.y >= int(src_height)) return;
 
-    const int x0 = clamp(p.x - 1, 0, int(src_width) - 1);
-    const int x1 = p.x;
-    const int x2 = clamp(p.x + 1, 0, int(src_width) - 1);
-    const int y0 = clamp(p.y - 1, 0, int(src_height) - 1);
-    const int y1 = p.y;
-    const int y2 = clamp(p.y + 1, 0, int(src_height) - 1);
+    const uint x0 = uint(clamp(p.x - 1, 0, int(src_width) - 1));
+    const uint x1 = uint(p.x);
+    const uint x2 = uint(clamp(p.x + 1, 0, int(src_width) - 1));
+    const uint y0 = uint(clamp(p.y - 1, 0, int(src_height) - 1));
+    const uint y1 = uint(p.y);
+    const uint y2 = uint(clamp(p.y + 1, 0, int(src_height) - 1));
 
     float4 out_lo = biases[0];
     float4 out_hi = biases[1];
-
     {
         const float4 r0 = src.Load(int4(x0, y0, 0, 0));
         const float4 r1 = src.Load(int4(x1, y0, 0, 0));
@@ -35,12 +35,11 @@ void main(const uint3 tid : SV_DispatchThreadID)
         const float4 r6 = src.Load(int4(x0, y2, 0, 0));
         const float4 r7 = src.Load(int4(x1, y2, 0, 0));
         const float4 r8 = src.Load(int4(x2, y2, 0, 0));
-
         {
             [unroll]
-            for (int n = 0; n < 4; n++)
+            for (uint n = 0; n < 4; n++)
             {
-                const int k = n * 9 * 2;
+                const uint k = n * 9 * 2;
                 float4 s =
                     r0 * kernels[k +  0] + r1 * kernels[k +  2] + r2 * kernels[k +  4] +
                     r3 * kernels[k +  6] + r4 * kernels[k +  8] + r5 * kernels[k + 10] +
@@ -50,9 +49,9 @@ void main(const uint3 tid : SV_DispatchThreadID)
         }
         {
             [unroll]
-            for (int n = 0; n < 4; n++)
+            for (uint n = 0; n < 4; n++)
             {
-                const int k = (n + 4) * 9 * 2;
+                const uint k = (n + 4) * 9 * 2;
                 float4 s =
                     r0 * kernels[k +  0] + r1 * kernels[k +  2] + r2 * kernels[k +  4] +
                     r3 * kernels[k +  6] + r4 * kernels[k +  8] + r5 * kernels[k + 10] +
@@ -71,12 +70,11 @@ void main(const uint3 tid : SV_DispatchThreadID)
         const float4 r6 = src.Load(int4(x0, y2, 1, 0));
         const float4 r7 = src.Load(int4(x1, y2, 1, 0));
         const float4 r8 = src.Load(int4(x2, y2, 1, 0));
-
         {
             [unroll]
-            for (int n = 0; n < 4; n++)
+            for (uint n = 0; n < 4; n++)
             {
-                const int k = n * 9 * 2;
+                const uint k = n * 9 * 2;
                 float4 s =
                     r0 * kernels[k +  1] + r1 * kernels[k +  3] + r2 * kernels[k +  5] +
                     r3 * kernels[k +  7] + r4 * kernels[k +  9] + r5 * kernels[k + 11] +
@@ -86,9 +84,9 @@ void main(const uint3 tid : SV_DispatchThreadID)
         }
         {
             [unroll]
-            for (int n = 0; n < 4; n++)
+            for (uint n = 0; n < 4; n++)
             {
-                const int k = (n + 4) * 9 * 2;
+                const uint k = (n + 4) * 9 * 2;
                 float4 s =
                     r0 * kernels[k +  1] + r1 * kernels[k +  3] + r2 * kernels[k +  5] +
                     r3 * kernels[k +  7] + r4 * kernels[k +  9] + r5 * kernels[k + 11] +
@@ -97,7 +95,6 @@ void main(const uint3 tid : SV_DispatchThreadID)
             }
         }
     }
-
     out_lo = PReLU(out_lo, alphas[0]);
     out_hi = PReLU(out_hi, alphas[1]);
     dst[int3(p.x, p.y, 0)] = out_lo;

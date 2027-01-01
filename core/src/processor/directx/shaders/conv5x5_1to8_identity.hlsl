@@ -1,9 +1,13 @@
 //#include "common.hlsl"
 
 Texture2D<float> src : register(t0);
-Buffer<float> kernels : register(t1);
-Buffer<float> biases : register(t2);
 RWTexture2DArray<float4> dst : register(u0);
+
+cbuffer Kernel : register(b0) { float4 kernels[(8 * 5 * 5 * 1) / 4]; };
+cbuffer Bias : register(b1) { float4 biases[8 / 4]; };
+
+float kernelAt(const uint i) { return kernels[i / 4][i % 4]; }
+float biasAt(const uint i) { return biases[i / 4][i % 4]; }
 
 [numthreads(16, 8, 1)]
 void main(const uint3 tid : SV_DispatchThreadID)
@@ -14,16 +18,16 @@ void main(const uint3 tid : SV_DispatchThreadID)
     const int2 p = int2(tid.xy);
     if (p.x >= int(src_width) || p.y >= int(src_height)) return;
 
-    const int x0 = clamp(p.x - 2, 0, int(src_width) - 1);
-    const int x1 = clamp(p.x - 1, 0, int(src_width) - 1);
-    const int x2 = p.x;
-    const int x3 = clamp(p.x + 1, 0, int(src_width) - 1);
-    const int x4 = clamp(p.x + 2, 0, int(src_width) - 1);
-    const int y0 = clamp(p.y - 2, 0, int(src_height) - 1);
-    const int y1 = clamp(p.y - 1, 0, int(src_height) - 1);
-    const int y2 = p.y;
-    const int y3 = clamp(p.y + 1, 0, int(src_height) - 1);
-    const int y4 = clamp(p.y + 2, 0, int(src_height) - 1);
+    const uint x0 = uint(clamp(p.x - 2, 0, int(src_width) - 1));
+    const uint x1 = uint(clamp(p.x - 1, 0, int(src_width) - 1));
+    const uint x2 = uint(p.x);
+    const uint x3 = uint(clamp(p.x + 1, 0, int(src_width) - 1));
+    const uint x4 = uint(clamp(p.x + 2, 0, int(src_width) - 1));
+    const uint y0 = uint(clamp(p.y - 2, 0, int(src_height) - 1));
+    const uint y1 = uint(clamp(p.y - 1, 0, int(src_height) - 1));
+    const uint y2 = uint(p.y);
+    const uint y3 = uint(clamp(p.y + 1, 0, int(src_height) - 1));
+    const uint y4 = uint(clamp(p.y + 2, 0, int(src_height) - 1));
 
     const float r0 = src.Load(int3(x0, y0, 0));
     const float r1 = src.Load(int3(x1, y0, 0));
@@ -52,38 +56,37 @@ void main(const uint3 tid : SV_DispatchThreadID)
     const float r24 = src.Load(int3(x4, y4, 0));
 
     float4 s;
-
     {
         [unroll]
-        for (int n = 0; n < 4; n++)
+        for (uint n = 0; n < 4; n++)
         {
-            float v = biases[n];
+            float v = biasAt(n);
 
-            v = mad(r0, kernels[n * 25 + 0], v);
-            v = mad(r1, kernels[n * 25 + 1], v);
-            v = mad(r2, kernels[n * 25 + 2], v);
-            v = mad(r3, kernels[n * 25 + 3], v);
-            v = mad(r4, kernels[n * 25 + 4], v);
-            v = mad(r5, kernels[n * 25 + 5], v);
-            v = mad(r6, kernels[n * 25 + 6], v);
-            v = mad(r7, kernels[n * 25 + 7], v);
-            v = mad(r8, kernels[n * 25 + 8], v);
-            v = mad(r9, kernels[n * 25 + 9], v);
-            v = mad(r10, kernels[n * 25 + 10], v);
-            v = mad(r11, kernels[n * 25 + 11], v);
-            v = mad(r12, kernels[n * 25 + 12], v);
-            v = mad(r13, kernels[n * 25 + 13], v);
-            v = mad(r14, kernels[n * 25 + 14], v);
-            v = mad(r15, kernels[n * 25 + 15], v);
-            v = mad(r16, kernels[n * 25 + 16], v);
-            v = mad(r17, kernels[n * 25 + 17], v);
-            v = mad(r18, kernels[n * 25 + 18], v);
-            v = mad(r19, kernels[n * 25 + 19], v);
-            v = mad(r20, kernels[n * 25 + 20], v);
-            v = mad(r21, kernels[n * 25 + 21], v);
-            v = mad(r22, kernels[n * 25 + 22], v);
-            v = mad(r23, kernels[n * 25 + 23], v);
-            v = mad(r24, kernels[n * 25 + 24], v);
+            v = mad(r0, kernelAt(n * 25 + 0), v);
+            v = mad(r1, kernelAt(n * 25 + 1), v);
+            v = mad(r2, kernelAt(n * 25 + 2), v);
+            v = mad(r3, kernelAt(n * 25 + 3), v);
+            v = mad(r4, kernelAt(n * 25 + 4), v);
+            v = mad(r5, kernelAt(n * 25 + 5), v);
+            v = mad(r6, kernelAt(n * 25 + 6), v);
+            v = mad(r7, kernelAt(n * 25 + 7), v);
+            v = mad(r8, kernelAt(n * 25 + 8), v);
+            v = mad(r9, kernelAt(n * 25 + 9), v);
+            v = mad(r10, kernelAt(n * 25 + 10), v);
+            v = mad(r11, kernelAt(n * 25 + 11), v);
+            v = mad(r12, kernelAt(n * 25 + 12), v);
+            v = mad(r13, kernelAt(n * 25 + 13), v);
+            v = mad(r14, kernelAt(n * 25 + 14), v);
+            v = mad(r15, kernelAt(n * 25 + 15), v);
+            v = mad(r16, kernelAt(n * 25 + 16), v);
+            v = mad(r17, kernelAt(n * 25 + 17), v);
+            v = mad(r18, kernelAt(n * 25 + 18), v);
+            v = mad(r19, kernelAt(n * 25 + 19), v);
+            v = mad(r20, kernelAt(n * 25 + 20), v);
+            v = mad(r21, kernelAt(n * 25 + 21), v);
+            v = mad(r22, kernelAt(n * 25 + 22), v);
+            v = mad(r23, kernelAt(n * 25 + 23), v);
+            v = mad(r24, kernelAt(n * 25 + 24), v);
 
             s[n] = Identity(v);
         }
@@ -91,35 +94,35 @@ void main(const uint3 tid : SV_DispatchThreadID)
     }
     {
         [unroll]
-        for (int n = 4; n < 8; n++)
+        for (uint n = 4; n < 8; n++)
         {
-            float v = biases[n];
+            float v = biasAt(n);
 
-            v = mad(r0, kernels[n * 25 + 0], v);
-            v = mad(r1, kernels[n * 25 + 1], v);
-            v = mad(r2, kernels[n * 25 + 2], v);
-            v = mad(r3, kernels[n * 25 + 3], v);
-            v = mad(r4, kernels[n * 25 + 4], v);
-            v = mad(r5, kernels[n * 25 + 5], v);
-            v = mad(r6, kernels[n * 25 + 6], v);
-            v = mad(r7, kernels[n * 25 + 7], v);
-            v = mad(r8, kernels[n * 25 + 8], v);
-            v = mad(r9, kernels[n * 25 + 9], v);
-            v = mad(r10, kernels[n * 25 + 10], v);
-            v = mad(r11, kernels[n * 25 + 11], v);
-            v = mad(r12, kernels[n * 25 + 12], v);
-            v = mad(r13, kernels[n * 25 + 13], v);
-            v = mad(r14, kernels[n * 25 + 14], v);
-            v = mad(r15, kernels[n * 25 + 15], v);
-            v = mad(r16, kernels[n * 25 + 16], v);
-            v = mad(r17, kernels[n * 25 + 17], v);
-            v = mad(r18, kernels[n * 25 + 18], v);
-            v = mad(r19, kernels[n * 25 + 19], v);
-            v = mad(r20, kernels[n * 25 + 20], v);
-            v = mad(r21, kernels[n * 25 + 21], v);
-            v = mad(r22, kernels[n * 25 + 22], v);
-            v = mad(r23, kernels[n * 25 + 23], v);
-            v = mad(r24, kernels[n * 25 + 24], v);
+            v = mad(r0, kernelAt(n * 25 + 0), v);
+            v = mad(r1, kernelAt(n * 25 + 1), v);
+            v = mad(r2, kernelAt(n * 25 + 2), v);
+            v = mad(r3, kernelAt(n * 25 + 3), v);
+            v = mad(r4, kernelAt(n * 25 + 4), v);
+            v = mad(r5, kernelAt(n * 25 + 5), v);
+            v = mad(r6, kernelAt(n * 25 + 6), v);
+            v = mad(r7, kernelAt(n * 25 + 7), v);
+            v = mad(r8, kernelAt(n * 25 + 8), v);
+            v = mad(r9, kernelAt(n * 25 + 9), v);
+            v = mad(r10, kernelAt(n * 25 + 10), v);
+            v = mad(r11, kernelAt(n * 25 + 11), v);
+            v = mad(r12, kernelAt(n * 25 + 12), v);
+            v = mad(r13, kernelAt(n * 25 + 13), v);
+            v = mad(r14, kernelAt(n * 25 + 14), v);
+            v = mad(r15, kernelAt(n * 25 + 15), v);
+            v = mad(r16, kernelAt(n * 25 + 16), v);
+            v = mad(r17, kernelAt(n * 25 + 17), v);
+            v = mad(r18, kernelAt(n * 25 + 18), v);
+            v = mad(r19, kernelAt(n * 25 + 19), v);
+            v = mad(r20, kernelAt(n * 25 + 20), v);
+            v = mad(r21, kernelAt(n * 25 + 21), v);
+            v = mad(r22, kernelAt(n * 25 + 22), v);
+            v = mad(r23, kernelAt(n * 25 + 23), v);
+            v = mad(r24, kernelAt(n * 25 + 24), v);
 
             s[n - 4] = Identity(v);
         }
