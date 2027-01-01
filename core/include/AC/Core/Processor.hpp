@@ -32,6 +32,7 @@ public:
 
     AC_CORE_EXPORT virtual bool ok() noexcept;
     AC_CORE_EXPORT virtual const char* error() noexcept;
+    AC_CORE_EXPORT virtual bool native() const noexcept;
     AC_CORE_EXPORT virtual const char* name() const noexcept = 0;
     AC_CORE_EXPORT virtual int type() const noexcept = 0;
     AC_CORE_EXPORT virtual const char* typeName() const noexcept = 0;

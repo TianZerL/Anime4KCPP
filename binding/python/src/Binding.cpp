@@ -53,6 +53,7 @@ PYBIND11_MODULE(pyac, m)
         .def("process", processNumpyArray, py::arg("src"), py::arg("factor") = 2.0)
         .def("ok", &ac::core::Processor::ok)
         .def("error", &ac::core::Processor::error)
+        .def("native", &ac::core::Processor::native)
         .def("name", &ac::core::Processor::name)
         .def("__call__", [&](ac::core::Processor& self, const py::array in, const double factor) {
             auto&& out = processNumpyArray(self, in, factor);

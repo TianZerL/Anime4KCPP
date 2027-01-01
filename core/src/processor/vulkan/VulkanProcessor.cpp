@@ -665,6 +665,7 @@ namespace ac::core::vulkan
         std::uint32_t queueFamily{};
         std::uint32_t apiVersion{};
         int performanceScore{};
+        bool native{};
 
         std::shared_ptr<DeviceContext> deviceContext{};
 
@@ -737,6 +738,7 @@ namespace ac::core::vulkan
             auto invocations = static_cast<int>(props.limits.maxComputeWorkGroupInvocations);
 
             performanceScore = vramFactor * typeFactor * invocations;
+            native = props.deviceType != vk::PhysicalDeviceType::eCpu;
         }
     };
 
@@ -1618,6 +1620,10 @@ namespace ac::core::vulkan
             thread_local std::string buffer{};
             buffer = vk::to_string(errors.local());
             return buffer.c_str();
+        }
+        bool native() const noexcept override
+        {
+            return context.native;
         }
         const char* name() const noexcept override
         {

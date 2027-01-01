@@ -192,24 +192,31 @@ int ac_processor_create(ACProcessor* const processor)
     if (!processor) return AC_ERROR(AC_EINVAL);
     if (!processor->hptr) processor->hptr = new ACProcessorHandle{};
     processor->hptr->object = ac::core::Processor::create(processor->type, processor->device, processor->model);
-    return ac_processor_ok(processor);
+    return processor->hptr->object->ok() ? AC_SUCCESS : AC_ERROR(AC_EPROCESSOR);
 }
 int ac_processor_process(ACProcessor* const processor, const ACImage* const src, ACImage* const dst, const double factor)
 {
     if (!(processor && processor->hptr && src && src->hptr && dst && dst->hptr)) return AC_ERROR(AC_EINVAL);
     processor->hptr->object->process(src->hptr->object, dst->hptr->object, factor);
     detail::copyProp(dst->hptr->object, dst);
-    return ac_processor_ok(processor);
-}
-int ac_processor_ok(const ACProcessor* const processor)
-{
-    if (!(processor && processor->hptr)) return AC_ERROR(AC_EINVAL);
     return processor->hptr->object->ok() ? AC_SUCCESS : AC_ERROR(AC_EPROCESSOR);
+}
+int ac_processor_ok(const ACProcessor* const processor, int* const ok)
+{
+    if (!(processor && processor->hptr && ok)) return AC_ERROR(AC_EINVAL);
+    *ok = processor->hptr->object->ok() ? 1 : 0;
+    return AC_SUCCESS;
 }
 const char* ac_processor_error(const ACProcessor* const processor)
 {
     if (!(processor && processor->hptr)) return nullptr;
     return processor->hptr->object->error();
+}
+int ac_processor_native(const ACProcessor* const processor, int* const native)
+{
+    if (!(processor && processor->hptr && native)) return AC_ERROR(AC_EINVAL);
+    *native = processor->hptr->object->native() ? 1 : 0;
+    return AC_SUCCESS;
 }
 const char* ac_processor_name(const ACProcessor* const processor)
 {

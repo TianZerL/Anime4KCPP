@@ -232,6 +232,7 @@ namespace ac::core::directx11
         Microsoft::WRL::ComPtr<ID3D11DeviceContext> immediateContext{};
         std::shared_ptr<std::mutex> immediateContextMutex{};
         unsigned int performanceScore{};
+        bool native{};
 
         Context() noexcept = default;
         Context(const Microsoft::WRL::ComPtr<IDXGIAdapter1>& adapter, const unsigned int performanceFactor = 1) noexcept : adapter(adapter), performanceScore(performanceFactor)
@@ -261,6 +262,7 @@ namespace ac::core::directx11
             auto vramFactor = desc.DedicatedVideoMemory >> 27;
 
             performanceScore *= static_cast<unsigned int>(vramFactor);
+            native = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0;
         }
     };
 
@@ -782,6 +784,10 @@ namespace ac::core::directx11
             else buffer = std::to_string(err);
 
             return buffer.c_str();
+        }
+        bool native() const noexcept override
+        {
+            return context.native;
         }
         const char* name() const noexcept override
         {
