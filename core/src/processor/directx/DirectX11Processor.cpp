@@ -271,7 +271,7 @@ namespace ac::core::directx11
         {
             if (err) *err = S_OK;
 
-            if (!context.device || size == 0 || !data)
+            if (!context.device || size == 0 || size % 16 != 0 || !data)
             {
                 if (err) *err = E_INVALIDARG;
                 return;
@@ -609,20 +609,30 @@ namespace ac::core::directx11
         {
             BOOL done = FALSE;
             UINT count = 0;
+            UINT factor = 10;
+            UINT times = 0;
             for (;;)
             {
+                count++;
+                if (count % (1 << factor) == 0)
                 {
-                    std::lock_guard<std::mutex> lock{ *context.immediateContextMutex };
-                    auto hr = context.immediateContext->GetData(query.Get(), &done, sizeof(done), D3D11_ASYNC_GETDATA_DONOTFLUSH);
-                    if (FAILED(hr)) return hr;
-                    if (hr == S_OK && done) break;
+                    {
+                        std::lock_guard<std::mutex> lock{ *context.immediateContextMutex };
+                        auto hr = context.immediateContext->GetData(query.Get(), &done, sizeof(done), D3D11_ASYNC_GETDATA_DONOTFLUSH);
+                        if (FAILED(hr)) return hr;
+                        if (hr == S_OK && done) break;
+                    }
+                    if ((++times % 32 == 0) && factor > 8) factor--;
                 }
-                if (++count % 1024 == 0)
+                if (count % (1 << 20) == 0)
                 {
                     auto hr = context.device->GetDeviceRemovedReason();
                     if (FAILED(hr)) return hr;
                 }
-                std::this_thread::yield();
+                if (count % (1 << 10) == 0)
+                    std::this_thread::yield();
+                else
+                    YieldProcessor();
             }
             return S_OK;
         }
