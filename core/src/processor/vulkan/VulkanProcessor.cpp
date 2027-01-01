@@ -1166,13 +1166,13 @@ namespace ac::core::vulkan
         }
 
         template<typename T>
-        vk::Result dispatch2D(const Pipeline& pipeline, const vk::DescriptorSet& descriptorSet, const T& data, std::uint32_t width, std::uint32_t height) const noexcept
+        vk::Result dispatch2D(const Pipeline* pipeline, const vk::DescriptorSet& descriptorSet, const T& data, std::uint32_t width, std::uint32_t height) const noexcept
         {
-            if (!(pipeline && descriptorSet)) return vk::Result::eErrorInitializationFailed;
-            auto& workGroupSize = pipeline.getWorkGroupSize();
+            if (!(pipeline && *pipeline && descriptorSet)) return vk::Result::eErrorInitializationFailed;
+            auto& workGroupSize = pipeline->getWorkGroupSize();
             auto groupCountX = ac::util::align(width, workGroupSize.x) / workGroupSize.x;
             auto groupCountY = ac::util::align(height, workGroupSize.y) / workGroupSize.y;
-            return dispatch(pipeline, descriptorSet, data, groupCountX, groupCountY, 1);
+            return dispatch(*pipeline, descriptorSet, data, groupCountX, groupCountY, 1);
         }
 
         template<typename F>
@@ -1911,144 +1911,114 @@ void ac::core::vulkan::VulkanProcessor<ac::core::model::ACNetLegacy>::process(co
         auto tmpI = &tmp2;
         auto tmpO = &tmp1;
         int l = 0;
-        auto shaderIdx = -1;
-        auto converterIdx = -1;
-        const Pipeline* p = nullptr;
         PushConstantParam pushConstantParam{};
+
+        const Pipeline* convert_to_float32 = nullptr;
+        const Pipeline* convert_from_float32 = nullptr;
+        const Pipeline* conv3x3_1to8_relu = nullptr;
+        const Pipeline* conv3x3_8to8_relu_deconv2x2 = nullptr;
+        auto conv3x3_8to8_relu = pipeline(ShaderInfo::conv3x3_8to8_relu);
+
+        switch (in->type())
+        {
+        case DeviceImage::UInt8:
+            conv3x3_1to8_relu = pipeline(ShaderInfo::conv3x3_1to8_relu_uint8);
+            convert_to_float32 = pipeline(ShaderInfo::convert_uint8_to_float32);
+            break;
+        case DeviceImage::UInt16:
+            conv3x3_1to8_relu = pipeline(ShaderInfo::conv3x3_1to8_relu_uint16);
+            convert_to_float32 = pipeline(ShaderInfo::convert_uint16_to_float32);
+            break;
+        case DeviceImage::Float16:
+            conv3x3_1to8_relu = pipeline(ShaderInfo::conv3x3_1to8_relu_float16);
+            convert_to_float32 = pipeline(ShaderInfo::convert_float16_to_float32);
+            break;
+        case DeviceImage::Float32:
+            conv3x3_1to8_relu = pipeline(ShaderInfo::conv3x3_1to8_relu_float32);
+            break;
+        default: err = vk::Result::eErrorUnknown; return;
+        }
+        switch (out->type())
+        {
+        case DeviceImage::UInt8:
+            conv3x3_8to8_relu_deconv2x2 = pipeline(ShaderInfo::conv3x3_8to8_relu_deconv2x2_8to1_uint8);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_uint8);
+            break;
+        case DeviceImage::UInt16:
+            conv3x3_8to8_relu_deconv2x2 = pipeline(ShaderInfo::conv3x3_8to8_relu_deconv2x2_8to1_uint16);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_uint16);
+            break;
+        case DeviceImage::Float16:
+            conv3x3_8to8_relu_deconv2x2 = pipeline(ShaderInfo::conv3x3_8to8_relu_deconv2x2_8to1_float16);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_float16);
+            break;
+        case DeviceImage::Float32:
+            conv3x3_8to8_relu_deconv2x2 = pipeline(ShaderInfo::conv3x3_8to8_relu_deconv2x2_8to1_float32);
+            break;
+        default: err = vk::Result::eErrorUnknown; return;
+        }
 
         err = ccmd.begin(); if (err != vk::Result::eSuccess) return;
         ccmd.copyBuffer(inTransfer, inStaging, inTransfer.size());
         ccmd.barrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eTransferWrite, vk::AccessFlagBits::eShaderRead);
 
-        switch (in->type())
-        {
-        case DeviceImage::UInt8:
-            shaderIdx = ShaderInfo::conv3x3_1to8_relu_uint8;
-            converterIdx = ShaderInfo::convert_uint8_to_float32;
-            break;
-        case DeviceImage::UInt16:
-            shaderIdx = ShaderInfo::conv3x3_1to8_relu_uint16;
-            converterIdx = ShaderInfo::convert_uint16_to_float32;
-            break;
-        case DeviceImage::Float16:
-            shaderIdx = ShaderInfo::conv3x3_1to8_relu_float16;
-            converterIdx = ShaderInfo::convert_float16_to_float32;
-            break;
-        case DeviceImage::Float32:
-            shaderIdx = ShaderInfo::conv3x3_1to8_relu_float32;
-            break;
-        default: err = vk::Result::eErrorUnknown; return;
-        }
-        p = pipeline(shaderIdx);
-        if (p)
+        if (conv3x3_1to8_relu)
         {
             err = ds.update(l, { *in, *tmpO, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*in, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_1to8_relu, ds[l], pushConstantParam.set(*in, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         }
         else
         {
-            p = pipeline(converterIdx);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto& inFloatImageBuffer = inFloatImageBuffers.local(context, &err); if (err != vk::Result::eSuccess) return;
             auto& inFloat = inFloatImageBuffer.get(in->width(), in->height(), in->channels(), DeviceImage::Float32, Buffer::Usage::STORAGE, nullptr, &err); if (err != vk::Result::eSuccess) return;
             auto packedSize = 4 / in->elementSize();
             auto rangeW = ac::util::align(in->width(), packedSize) / packedSize;
-            auto dsIdx = model.kernels();
-            err = ds.update(dsIdx, { *in, inFloat }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[dsIdx], pushConstantParam.set(*in, inFloat), rangeW, in->height()); if (err != vk::Result::eSuccess) return;
+            auto rangeH = in->height();
+            auto cidx = model.kernels();
+            err = ds.update(cidx, { *in, inFloat }); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(convert_to_float32, ds[cidx], pushConstantParam.set(*in, inFloat), rangeW, rangeH); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
 
-            p = pipeline(ShaderInfo::conv3x3_1to8_relu_float32);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             err = ds.update(l, { inFloat, *tmpO, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(inFloat, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(pipeline(ShaderInfo::conv3x3_1to8_relu_float32), ds[l], pushConstantParam.set(inFloat, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         }
         l++; std::swap(tmpI, tmpO);
-
-        shaderIdx = ShaderInfo::conv3x3_8to8_relu;
-        p = pipeline(shaderIdx);
-        if (!p)
-        {
-            err = vk::Result::eErrorPipelineCompileRequiredEXT;
-            return;
-        }
         for (int i = 0; i < model.blocks() - 1; i++)
         {
             err = ds.update(l, { *tmpI, *tmpO, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_8to8_relu, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
             l++; std::swap(tmpI, tmpO);
         }
-
-        switch (out->type())
-        {
-        case DeviceImage::UInt8:
-            shaderIdx = ShaderInfo::conv3x3_8to8_relu_deconv2x2_8to1_uint8;
-            converterIdx = ShaderInfo::convert_float32_to_uint8;
-            break;
-        case DeviceImage::UInt16:
-            shaderIdx = ShaderInfo::conv3x3_8to8_relu_deconv2x2_8to1_uint16;
-            converterIdx = ShaderInfo::convert_float32_to_uint16;
-            break;
-        case DeviceImage::Float16:
-            shaderIdx = ShaderInfo::conv3x3_8to8_relu_deconv2x2_8to1_float16;
-            converterIdx = ShaderInfo::convert_float32_to_float16;
-            break;
-        case DeviceImage::Float32:
-            shaderIdx = ShaderInfo::conv3x3_8to8_relu_deconv2x2_8to1_float32;
-            break;
-        default: err = vk::Result::eErrorUnknown; return;
-        }
-        p = pipeline(shaderIdx);
-        if (p)
+        if (conv3x3_8to8_relu_deconv2x2)
         {
             err = ds.update(l, { *tmpI, *out, kernel(l), bias(l), kernel(l + 1) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *out), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_8to8_relu_deconv2x2, ds[l], pushConstantParam.set(*tmpI, *out), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eTransferRead);
         }
         else
         {
-            p = pipeline(ShaderInfo::conv3x3_8to8_relu_deconv2x2_8to1_float32);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto& outFloatImageBuffer = outFloatImageBuffers.local(context, &err); if (err != vk::Result::eSuccess) return;
             auto& outFloat = outFloatImageBuffer.get(out->width(), out->height(), out->channels(), DeviceImage::Float32, Buffer::Usage::STORAGE, nullptr, &err); if (err != vk::Result::eSuccess) return;
 
             err = ds.update(l, { *tmpI, outFloat, kernel(l), bias(l), kernel(l + 1) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, outFloat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(pipeline(ShaderInfo::conv3x3_8to8_relu_deconv2x2_8to1_float32), ds[l], pushConstantParam.set(*tmpI, outFloat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
 
-            p = pipeline(converterIdx);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto packedSize = 4 / out->elementSize();
             auto rangeW = ac::util::align(out->width(), packedSize) / packedSize;
-            auto dsIdx = model.kernels() + 1;
-            err = ds.update(dsIdx, { outFloat, *out }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[dsIdx], pushConstantParam.set(outFloat, *out), rangeW, out->height()); if (err != vk::Result::eSuccess) return;
+            auto rangeH = out->height();
+            auto cidx = model.kernels() + 1;
+            err = ds.update(cidx, { outFloat, *out }); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(convert_from_float32, ds[cidx], pushConstantParam.set(outFloat, *out), rangeW, rangeH); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eTransferRead);
         }
 
         ccmd.copyBuffer(outStaging, outTransfer, outTransfer.size());
         err = ccmd.end(); if (err != vk::Result::eSuccess) return;
     }
-
     err = ccmd.submit(); if (err != vk::Result::eSuccess) return;
     err = ccmd.wait(); if (err != vk::Result::eSuccess) return;
 
@@ -2131,41 +2101,63 @@ void ac::core::vulkan::VulkanProcessor<ac::core::model::ACNet<8>>::process(const
         auto tmpI = &tmp2;
         auto tmpO = &tmp1;
         int l = 0;
-        auto shaderIdx = -1;
-        auto converterIdx = -1;
         DeviceImage* inFloat = nullptr;
         DeviceImage* outFloat = nullptr;
-        const Pipeline* p = nullptr;
         PushConstantParam pushConstantParam{};
+
+        const Pipeline* convert_to_float32 = nullptr;
+        const Pipeline* convert_from_float32 = nullptr;
+        const Pipeline* conv3x3_1to8_prelu = nullptr;
+        const Pipeline* conv3x3_8to4_identity_pixelshuffle_4to1_add = nullptr;
+        auto conv3x3_8to8_prelu = pipeline(ShaderInfo::conv3x3_8to8_prelu);
+
+        switch (in->type())
+        {
+        case DeviceImage::UInt8:
+            conv3x3_1to8_prelu = pipeline(ShaderInfo::conv3x3_1to8_prelu_uint8);
+            convert_to_float32 = pipeline(ShaderInfo::convert_uint8_to_float32);
+            break;
+        case DeviceImage::UInt16:
+            conv3x3_1to8_prelu = pipeline(ShaderInfo::conv3x3_1to8_prelu_uint16);
+            convert_to_float32 = pipeline(ShaderInfo::convert_uint16_to_float32);
+            break;
+        case DeviceImage::Float16:
+            conv3x3_1to8_prelu = pipeline(ShaderInfo::conv3x3_1to8_prelu_float16);
+            convert_to_float32 = pipeline(ShaderInfo::convert_float16_to_float32);
+            break;
+        case DeviceImage::Float32:
+            conv3x3_1to8_prelu = pipeline(ShaderInfo::conv3x3_1to8_prelu_float32);
+            break;
+        default: err = vk::Result::eErrorUnknown; return;
+        }
+        switch (out->type())
+        {
+        case DeviceImage::UInt8:
+            conv3x3_8to4_identity_pixelshuffle_4to1_add = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_uint8);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_uint8);
+            break;
+        case DeviceImage::UInt16:
+            conv3x3_8to4_identity_pixelshuffle_4to1_add = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_uint16);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_uint16);
+            break;
+        case DeviceImage::Float16:
+            conv3x3_8to4_identity_pixelshuffle_4to1_add = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float16);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_float16);
+            break;
+        case DeviceImage::Float32:
+            conv3x3_8to4_identity_pixelshuffle_4to1_add = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float32);
+            break;
+        default: err = vk::Result::eErrorUnknown; return;
+        }
 
         err = ccmd.begin(); if (err != vk::Result::eSuccess) return;
         ccmd.copyBuffer(inTransfer, inStaging, inTransfer.size());
         ccmd.barrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eTransferWrite, vk::AccessFlagBits::eShaderRead);
 
-        switch (in->type())
-        {
-        case DeviceImage::UInt8:
-            shaderIdx = ShaderInfo::conv3x3_1to8_prelu_uint8;
-            converterIdx = ShaderInfo::convert_uint8_to_float32;
-            break;
-        case DeviceImage::UInt16:
-            shaderIdx = ShaderInfo::conv3x3_1to8_prelu_uint16;
-            converterIdx = ShaderInfo::convert_uint16_to_float32;
-            break;
-        case DeviceImage::Float16:
-            shaderIdx = ShaderInfo::conv3x3_1to8_prelu_float16;
-            converterIdx = ShaderInfo::convert_float16_to_float32;
-            break;
-        case DeviceImage::Float32:
-            shaderIdx = ShaderInfo::conv3x3_1to8_prelu_float32;
-            break;
-        default: err = vk::Result::eErrorUnknown; return;
-        }
-        p = pipeline(shaderIdx);
-        if (p && (in->type() == out->type()))
+        if (conv3x3_1to8_prelu && (in->type() == out->type()))
         {
             err = ds.update(l, { *in, *tmpO, kernel(l), bias(l), alpha(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*in, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_1to8_prelu, ds[l], pushConstantParam.set(*in, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         }
         else
@@ -2173,124 +2165,66 @@ void ac::core::vulkan::VulkanProcessor<ac::core::model::ACNet<8>>::process(const
             inFloat = in;
             if (inFloat->type() != DeviceImage::Float32)
             {
-                p = pipeline(converterIdx);
-                if (!p)
-                {
-                    err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                    return;
-                }
                 auto& inFloatImageBuffer = inFloatImageBuffers.local(context, &err); if (err != vk::Result::eSuccess) return;
                 inFloat = &inFloatImageBuffer.get(in->width(), in->height(), in->channels(), DeviceImage::Float32, Buffer::Usage::STORAGE, nullptr, &err); if (err != vk::Result::eSuccess) return;
                 auto packedSize = 4 / in->elementSize();
                 auto rangeW = ac::util::align(in->width(), packedSize) / packedSize;
-                auto dsIdx = model.kernels();
-                err = ds.update(dsIdx, { *in, *inFloat }); if (err != vk::Result::eSuccess) return;
-                err = ccmd.dispatch2D(*p, ds[dsIdx], pushConstantParam.set(*in, *inFloat), rangeW, in->height()); if (err != vk::Result::eSuccess) return;
+                auto rangeH = in->height();
+                auto cidx = model.kernels();
+                err = ds.update(cidx, { *in, *inFloat }); if (err != vk::Result::eSuccess) return;
+                err = ccmd.dispatch2D(convert_to_float32, ds[cidx], pushConstantParam.set(*in, *inFloat), rangeW, rangeH); if (err != vk::Result::eSuccess) return;
                 ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
             }
-
-            p = pipeline(ShaderInfo::conv3x3_1to8_prelu_float32);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             err = ds.update(l, { *inFloat, *tmpO, kernel(l), bias(l), alpha(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*inFloat, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(pipeline(ShaderInfo::conv3x3_1to8_prelu_float32), ds[l], pushConstantParam.set(*inFloat, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         }
         l++; std::swap(tmpI, tmpO);
-
-        shaderIdx = ShaderInfo::conv3x3_8to8_prelu;
-        p = pipeline(shaderIdx);
-        if (!p)
-        {
-            err = vk::Result::eErrorPipelineCompileRequiredEXT;
-            return;
-        }
         for (int i = 0; i < model.blocks(); i++)
         {
             err = ds.update(l, { *tmpI, *tmpO, kernel(l), bias(l), alpha(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_8to8_prelu, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
             l++; std::swap(tmpI, tmpO);
         }
-
-        switch (out->type())
-        {
-        case DeviceImage::UInt8:
-            shaderIdx = ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_uint8;
-            converterIdx = ShaderInfo::convert_float32_to_uint8;
-            break;
-        case DeviceImage::UInt16:
-            shaderIdx = ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_uint16;
-            converterIdx = ShaderInfo::convert_float32_to_uint16;
-            break;
-        case DeviceImage::Float16:
-            shaderIdx = ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float16;
-            converterIdx = ShaderInfo::convert_float32_to_float16;
-            break;
-        case DeviceImage::Float32:
-            shaderIdx = ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float32;
-            break;
-        default: err = vk::Result::eErrorUnknown; return;
-        }
-        p = pipeline(shaderIdx);
-        if (p && (in->type() == out->type()))
+        if (conv3x3_8to4_identity_pixelshuffle_4to1_add && (in->type() == out->type()))
         {
             err = ds.update(l, { *tmpI, *out, *in, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *out, *in), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_8to4_identity_pixelshuffle_4to1_add, ds[l], pushConstantParam.set(*tmpI, *out, *in), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eTransferRead);
         }
         else
         {
-            p = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float32);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
-            if (!inFloat)
+            auto id = inFloat;
+            if (!id)
             {
                 err = vk::Result::eErrorUnknown;
                 return;
             }
-            auto id = inFloat;
-
             outFloat = out;
             if (outFloat->type() != DeviceImage::Float32)
             {
                 auto& outFloatImageBuffer = outFloatImageBuffers.local(context, &err); if (err != vk::Result::eSuccess) return;
                 outFloat = &outFloatImageBuffer.get(out->width(), out->height(), out->channels(), DeviceImage::Float32, Buffer::Usage::STORAGE, nullptr, &err); if (err != vk::Result::eSuccess) return;
             }
-
             err = ds.update(l, { *tmpI, *outFloat, *id, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *outFloat, *id), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
-
+            err = ccmd.dispatch2D(pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float32), ds[l], pushConstantParam.set(*tmpI, *outFloat, *id), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             if (outFloat != out)
             {
                 ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
-
-                p = pipeline(converterIdx);
-                if (!p)
-                {
-                    err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                    return;
-                }
                 auto packedSize = 4 / out->elementSize();
                 auto rangeW = ac::util::align(out->width(), packedSize) / packedSize;
-                auto dsIdx = model.kernels() + 1;
-                err = ds.update(dsIdx, { *outFloat, *out }); if (err != vk::Result::eSuccess) return;
-                err = ccmd.dispatch2D(*p, ds[dsIdx], pushConstantParam.set(*outFloat, *out), rangeW, out->height()); if (err != vk::Result::eSuccess) return;
+                auto rangeH = out->height();
+                auto cidx = model.kernels() + 1;
+                err = ds.update(cidx, { *outFloat, *out }); if (err != vk::Result::eSuccess) return;
+                err = ccmd.dispatch2D(convert_from_float32, ds[cidx], pushConstantParam.set(*outFloat, *out), rangeW, rangeH); if (err != vk::Result::eSuccess) return;
             }
-
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eTransferRead);
         }
 
         ccmd.copyBuffer(outStaging, outTransfer, outTransfer.size());
         err = ccmd.end(); if (err != vk::Result::eSuccess) return;
     }
-
     err = ccmd.submit(); if (err != vk::Result::eSuccess) return;
     err = ccmd.wait(); if (err != vk::Result::eSuccess) return;
 
@@ -2378,41 +2312,65 @@ void ac::core::vulkan::VulkanProcessor<ac::core::model::ARNet<8>>::process(const
         auto tmpI = &tmp2;
         auto tmpO = &tmp1;
         int l = 0;
-        auto shaderIdx = -1;
-        auto converterIdx = -1;
         DeviceImage* inFloat = nullptr;
         DeviceImage* outFloat = nullptr;
-        const Pipeline* p = nullptr;
         PushConstantParam pushConstantParam{};
+
+        const Pipeline* convert_to_float32 = nullptr;
+        const Pipeline* convert_from_float32 = nullptr;
+        const Pipeline* conv3x3_1to8_identity = nullptr;
+        const Pipeline* conv3x3_8to4_identity_pixelshuffle_4to1_add = nullptr;
+        auto conv3x3_8to8_prelu = pipeline(ShaderInfo::conv3x3_8to8_prelu);
+        auto conv3x3_8to8_identity_residual = pipeline(ShaderInfo::conv3x3_8to8_identity_residual);
+        auto conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add = pipeline(ShaderInfo::conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add);
+
+        switch (in->type())
+        {
+        case DeviceImage::UInt8:
+            conv3x3_1to8_identity = pipeline(ShaderInfo::conv3x3_1to8_identity_uint8);
+            convert_to_float32 = pipeline(ShaderInfo::convert_uint8_to_float32);
+            break;
+        case DeviceImage::UInt16:
+            conv3x3_1to8_identity = pipeline(ShaderInfo::conv3x3_1to8_identity_uint16);
+            convert_to_float32 = pipeline(ShaderInfo::convert_uint16_to_float32);
+            break;
+        case DeviceImage::Float16:
+            conv3x3_1to8_identity = pipeline(ShaderInfo::conv3x3_1to8_identity_float16);
+            convert_to_float32 = pipeline(ShaderInfo::convert_float16_to_float32);
+            break;
+        case DeviceImage::Float32:
+            conv3x3_1to8_identity = pipeline(ShaderInfo::conv3x3_1to8_identity_float32);
+            break;
+        default: err = vk::Result::eErrorUnknown; return;
+        }
+        switch (out->type())
+        {
+        case DeviceImage::UInt8:
+            conv3x3_8to4_identity_pixelshuffle_4to1_add = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_uint8);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_uint8);
+            break;
+        case DeviceImage::UInt16:
+            conv3x3_8to4_identity_pixelshuffle_4to1_add = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_uint16);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_uint16);
+            break;
+        case DeviceImage::Float16:
+            conv3x3_8to4_identity_pixelshuffle_4to1_add = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float16);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_float16);
+            break;
+        case DeviceImage::Float32:
+            conv3x3_8to4_identity_pixelshuffle_4to1_add = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float32);
+            break;
+        default: err = vk::Result::eErrorUnknown; return;
+        }
 
         err = ccmd.begin(); if (err != vk::Result::eSuccess) return;
         ccmd.copyBuffer(inTransfer, inStaging, inTransfer.size());
         ccmd.barrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eTransferWrite, vk::AccessFlagBits::eShaderRead);
 
-        switch (in->type())
-        {
-        case DeviceImage::UInt8:
-            shaderIdx = ShaderInfo::conv3x3_1to8_identity_uint8;
-            converterIdx = ShaderInfo::convert_uint8_to_float32;
-            break;
-        case DeviceImage::UInt16:
-            shaderIdx = ShaderInfo::conv3x3_1to8_identity_uint16;
-            converterIdx = ShaderInfo::convert_uint16_to_float32;
-            break;
-        case DeviceImage::Float16:
-            shaderIdx = ShaderInfo::conv3x3_1to8_identity_float16;
-            converterIdx = ShaderInfo::convert_float16_to_float32;
-            break;
-        case DeviceImage::Float32:
-            shaderIdx = ShaderInfo::conv3x3_1to8_identity_float32;
-            break;
-        default: err = vk::Result::eErrorUnknown; return;
-        }
-        p = pipeline(shaderIdx);
-        if (p && (in->type() == out->type()))
+        if (conv3x3_1to8_identity && (in->type() == out->type()))
         {
             err = ds.update(l, { *in, feat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*in, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_1to8_identity, ds[l], pushConstantParam.set(*in, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         }
         else
@@ -2420,184 +2378,86 @@ void ac::core::vulkan::VulkanProcessor<ac::core::model::ARNet<8>>::process(const
             inFloat = in;
             if (inFloat->type() != DeviceImage::Float32)
             {
-                p = pipeline(converterIdx);
-                if (!p)
-                {
-                    err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                    return;
-                }
                 auto& inFloatImageBuffer = inFloatImageBuffers.local(context, &err); if (err != vk::Result::eSuccess) return;
                 inFloat = &inFloatImageBuffer.get(in->width(), in->height(), in->channels(), DeviceImage::Float32, Buffer::Usage::STORAGE, nullptr, &err); if (err != vk::Result::eSuccess) return;
                 auto packedSize = 4 / in->elementSize();
                 auto rangeW = ac::util::align(in->width(), packedSize) / packedSize;
-                auto dsIdx = model.kernels();
-                err = ds.update(dsIdx, { *in, *inFloat }); if (err != vk::Result::eSuccess) return;
-                err = ccmd.dispatch2D(*p, ds[dsIdx], pushConstantParam.set(*in, *inFloat), rangeW, in->height()); if (err != vk::Result::eSuccess) return;
+                auto rangeH = in->height();
+                auto cidx = model.kernels();
+                err = ds.update(cidx, { *in, *inFloat }); if (err != vk::Result::eSuccess) return;
+                err = ccmd.dispatch2D(convert_to_float32, ds[cidx], pushConstantParam.set(*in, *inFloat), rangeW, rangeH); if (err != vk::Result::eSuccess) return;
                 ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
             }
-
-            p = pipeline(ShaderInfo::conv3x3_1to8_identity_float32);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             err = ds.update(l, { *inFloat, feat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*inFloat, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(pipeline(ShaderInfo::conv3x3_1to8_identity_float32), ds[l], pushConstantParam.set(*inFloat, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         }
         l++;
-
-        shaderIdx = ShaderInfo::conv3x3_8to8_prelu;
-        p = pipeline(shaderIdx);
-        if (!p)
-        {
-            err = vk::Result::eErrorPipelineCompileRequiredEXT;
-            return;
-        }
         err = ds.update(l, { feat, *tmpO, kernel(l), bias(l), alpha(l) }); if (err != vk::Result::eSuccess) return;
-        err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(feat, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+        err = ccmd.dispatch2D(conv3x3_8to8_prelu, ds[l], pushConstantParam.set(feat, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
         ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         l++; std::swap(tmpI, tmpO);
-
-        shaderIdx = ShaderInfo::conv3x3_8to8_identity_residual;
-        p = pipeline(shaderIdx);
-        if (!p)
-        {
-            err = vk::Result::eErrorPipelineCompileRequiredEXT;
-            return;
-        }
         err = ds.update(l, { *tmpI, *tmpO, feat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-        err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO, feat, 0.2f), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+        err = ccmd.dispatch2D(conv3x3_8to8_identity_residual, ds[l], pushConstantParam.set(*tmpI, *tmpO, feat, 0.2f), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
         ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         l++; std::swap(tmpI, tmpO);
-
         for (int i = 0; i < model.blocks() - 2; i++)
         {
-            shaderIdx = ShaderInfo::conv3x3_8to8_prelu;
-            p = pipeline(shaderIdx);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             err = ds.update(l, { *tmpI, *tmpO, kernel(l), bias(l), alpha(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_8to8_prelu, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
             l++; std::swap(tmpI, tmpO);
-
-            shaderIdx = ShaderInfo::conv3x3_8to8_identity_residual;
-            p = pipeline(shaderIdx);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             err = ds.update(l, { *tmpI, *tmpO, *tmpO, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO, *tmpO, 0.2f), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_8to8_identity_residual, ds[l], pushConstantParam.set(*tmpI, *tmpO, *tmpO, 0.2f), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
             l++; std::swap(tmpI, tmpO);
-        }
-
-        shaderIdx = ShaderInfo::conv3x3_8to8_prelu;
-        p = pipeline(shaderIdx);
-        if (!p)
-        {
-            err = vk::Result::eErrorPipelineCompileRequiredEXT;
-            return;
         }
         err = ds.update(l, { *tmpI, *tmpO, kernel(l), bias(l), alpha(l) }); if (err != vk::Result::eSuccess) return;
-        err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+        err = ccmd.dispatch2D(conv3x3_8to8_prelu, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
         ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         l++; std::swap(tmpI, tmpO);
-
-        shaderIdx = ShaderInfo::conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add;
-        p = pipeline(shaderIdx);
-        if (!p)
-        {
-            err = vk::Result::eErrorPipelineCompileRequiredEXT;
-            return;
-        }
         err = ds.update(l, { *tmpI, *tmpO, *tmpO, feat, kernel(l), bias(l), kernel(l + 1), bias(l + 1), alpha(l + 1) }); if (err != vk::Result::eSuccess) return;
-        err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO, *tmpO, 0.2f, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+        err = ccmd.dispatch2D(conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add, ds[l], pushConstantParam.set(*tmpI, *tmpO, *tmpO, 0.2f, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
         ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         l += 2; std::swap(tmpI, tmpO);
-
-        switch (out->type())
-        {
-        case DeviceImage::UInt8:
-            shaderIdx = ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_uint8;
-            converterIdx = ShaderInfo::convert_float32_to_uint8;
-            break;
-        case DeviceImage::UInt16:
-            shaderIdx = ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_uint16;
-            converterIdx = ShaderInfo::convert_float32_to_uint16;
-            break;
-        case DeviceImage::Float16:
-            shaderIdx = ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float16;
-            converterIdx = ShaderInfo::convert_float32_to_float16;
-            break;
-        case DeviceImage::Float32:
-            shaderIdx = ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float32;
-            break;
-        default: err = vk::Result::eErrorUnknown; return;
-        }
-        p = pipeline(shaderIdx);
-        if (p && (in->type() == out->type()))
+        if (conv3x3_8to4_identity_pixelshuffle_4to1_add && (in->type() == out->type()))
         {
             err = ds.update(l, { *tmpI, *out, *in, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *out, *in), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_8to4_identity_pixelshuffle_4to1_add, ds[l], pushConstantParam.set(*tmpI, *out, *in), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eTransferRead);
         }
         else
         {
-            p = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float32);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
-            if (!inFloat)
+            auto id = inFloat;
+            if (!id)
             {
                 err = vk::Result::eErrorUnknown;
                 return;
             }
-            auto id = inFloat;
-
             outFloat = out;
             if (outFloat->type() != DeviceImage::Float32)
             {
                 auto& outFloatImageBuffer = outFloatImageBuffers.local(context, &err); if (err != vk::Result::eSuccess) return;
                 outFloat = &outFloatImageBuffer.get(out->width(), out->height(), out->channels(), DeviceImage::Float32, Buffer::Usage::STORAGE, nullptr, &err); if (err != vk::Result::eSuccess) return;
             }
-
             err = ds.update(l, { *tmpI, *outFloat, *id, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *outFloat, *id), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
-
+            err = ccmd.dispatch2D(pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_add_float32), ds[l], pushConstantParam.set(*tmpI, *outFloat, *id), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             if (outFloat != out)
             {
                 ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
-
-                p = pipeline(converterIdx);
-                if (!p)
-                {
-                    err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                    return;
-                }
                 auto packedSize = 4 / out->elementSize();
                 auto rangeW = ac::util::align(out->width(), packedSize) / packedSize;
-                auto dsIdx = model.kernels() + 1;
-                err = ds.update(dsIdx, { *outFloat, *out }); if (err != vk::Result::eSuccess) return;
-                err = ccmd.dispatch2D(*p, ds[dsIdx], pushConstantParam.set(*outFloat, *out), rangeW, out->height()); if (err != vk::Result::eSuccess) return;
+                auto rangeH = out->height();
+                auto cidx = model.kernels() + 1;
+                err = ds.update(cidx, { *outFloat, *out }); if (err != vk::Result::eSuccess) return;
+                err = ccmd.dispatch2D(convert_from_float32, ds[cidx], pushConstantParam.set(*outFloat, *out), rangeW, rangeH); if (err != vk::Result::eSuccess) return;
             }
-
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eTransferRead);
         }
 
         ccmd.copyBuffer(outStaging, outTransfer, outTransfer.size());
         err = ccmd.end(); if (err != vk::Result::eSuccess) return;
     }
-
     err = ccmd.submit(); if (err != vk::Result::eSuccess) return;
     err = ccmd.wait(); if (err != vk::Result::eSuccess) return;
 
@@ -2684,161 +2544,123 @@ void ac::core::vulkan::VulkanProcessor<ac::core::model::ArtCNN<16>>::process(con
         auto tmpI = &tmp2;
         auto tmpO = &tmp1;
         int l = 0;
-        auto shaderIdx = -1;
-        auto converterIdx = -1;
-        const Pipeline* p = nullptr;
         PushConstantParam pushConstantParam{};
+
+        const Pipeline* convert_to_float32 = nullptr;
+        const Pipeline* convert_from_float32 = nullptr;
+        const Pipeline* conv3x3_1to16_identity = nullptr;
+        const Pipeline* conv3x3_16to4_identity_pixelshuffle_4to1 = nullptr;
+        auto conv3x3_16to16_relu = pipeline(ShaderInfo::conv3x3_16to16_relu);
+        auto conv3x3_16to16_identity_add = pipeline(ShaderInfo::conv3x3_16to16_identity_add);
+
+        switch (in->type())
+        {
+        case DeviceImage::UInt8:
+            conv3x3_1to16_identity = pipeline(ShaderInfo::conv3x3_1to16_identity_uint8);
+            convert_to_float32 = pipeline(ShaderInfo::convert_uint8_to_float32);
+            break;
+        case DeviceImage::UInt16:
+            conv3x3_1to16_identity = pipeline(ShaderInfo::conv3x3_1to16_identity_uint16);
+            convert_to_float32 = pipeline(ShaderInfo::convert_uint16_to_float32);
+            break;
+        case DeviceImage::Float16:
+            conv3x3_1to16_identity = pipeline(ShaderInfo::conv3x3_1to16_identity_float16);
+            convert_to_float32 = pipeline(ShaderInfo::convert_float16_to_float32);
+            break;
+        case DeviceImage::Float32:
+            conv3x3_1to16_identity = pipeline(ShaderInfo::conv3x3_1to16_identity_float32);
+            break;
+        default: err = vk::Result::eErrorUnknown; return;
+        }
+        switch (out->type())
+        {
+        case DeviceImage::UInt8:
+            conv3x3_16to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_uint8);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_uint8);
+            break;
+        case DeviceImage::UInt16:
+            conv3x3_16to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_uint16);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_uint16);
+            break;
+        case DeviceImage::Float16:
+            conv3x3_16to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float16);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_float16);
+            break;
+        case DeviceImage::Float32:
+            conv3x3_16to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float32);
+            break;
+        default: err = vk::Result::eErrorUnknown; return;
+        }
 
         err = ccmd.begin(); if (err != vk::Result::eSuccess) return;
         ccmd.copyBuffer(inTransfer, inStaging, inTransfer.size());
         ccmd.barrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eTransferWrite, vk::AccessFlagBits::eShaderRead);
 
-        switch (in->type())
-        {
-        case DeviceImage::UInt8:
-            shaderIdx = ShaderInfo::conv3x3_1to16_identity_uint8;
-            converterIdx = ShaderInfo::convert_uint8_to_float32;
-            break;
-        case DeviceImage::UInt16:
-            shaderIdx = ShaderInfo::conv3x3_1to16_identity_uint16;
-            converterIdx = ShaderInfo::convert_uint16_to_float32;
-            break;
-        case DeviceImage::Float16:
-            shaderIdx = ShaderInfo::conv3x3_1to16_identity_float16;
-            converterIdx = ShaderInfo::convert_float16_to_float32;
-            break;
-        case DeviceImage::Float32:
-            shaderIdx = ShaderInfo::conv3x3_1to16_identity_float32;
-            break;
-        default: err = vk::Result::eErrorUnknown; return;
-        }
-        p = pipeline(shaderIdx);
-        if (p)
+        if (conv3x3_1to16_identity)
         {
             err = ds.update(l, { *in, feat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*in, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_1to16_identity, ds[l], pushConstantParam.set(*in, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         }
         else
         {
-            p = pipeline(converterIdx);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto& inFloatImageBuffer = inFloatImageBuffers.local(context, &err); if (err != vk::Result::eSuccess) return;
             auto& inFloat = inFloatImageBuffer.get(in->width(), in->height(), in->channels(), DeviceImage::Float32, Buffer::Usage::STORAGE, nullptr, &err); if (err != vk::Result::eSuccess) return;
             auto packedSize = 4 / in->elementSize();
             auto rangeW = ac::util::align(in->width(), packedSize) / packedSize;
-            auto dsIdx = model.kernels();
-            err = ds.update(dsIdx, { *in, inFloat }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[dsIdx], pushConstantParam.set(*in, inFloat), rangeW, in->height()); if (err != vk::Result::eSuccess) return;
+            auto rangeH = in->height();
+            auto cidx = model.kernels();
+            err = ds.update(cidx, { *in, inFloat }); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(convert_to_float32, ds[cidx], pushConstantParam.set(*in, inFloat), rangeW, rangeH); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
 
-            p = pipeline(ShaderInfo::conv3x3_1to16_identity_float32);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             err = ds.update(l, { inFloat, feat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(inFloat, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(pipeline(ShaderInfo::conv3x3_1to16_identity_float32), ds[l], pushConstantParam.set(inFloat, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         }
         l++;
-
-        shaderIdx = ShaderInfo::conv3x3_16to16_relu;
-        p = pipeline(shaderIdx);
-        if (!p)
-        {
-            err = vk::Result::eErrorPipelineCompileRequiredEXT;
-            return;
-        }
         err = ds.update(l, { feat, *tmpO, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-        err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(feat, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+        err = ccmd.dispatch2D(conv3x3_16to16_relu, ds[l], pushConstantParam.set(feat, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
         ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         l++; std::swap(tmpI, tmpO);
-
         for (int i = 0; i < model.blocks() - 1; i++)
         {
             err = ds.update(l, { *tmpI, *tmpO, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_16to16_relu, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
             l++; std::swap(tmpI, tmpO);
         }
-
-        shaderIdx = ShaderInfo::conv3x3_16to16_identity_add;
-        p = pipeline(shaderIdx);
-        if (!p)
-        {
-            err = vk::Result::eErrorPipelineCompileRequiredEXT;
-            return;
-        }
         err = ds.update(l, { *tmpI, *tmpO, feat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-        err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+        err = ccmd.dispatch2D(conv3x3_16to16_identity_add, ds[l], pushConstantParam.set(*tmpI, *tmpO, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
         ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         l++; std::swap(tmpI, tmpO);
-
-        switch (out->type())
-        {
-        case DeviceImage::UInt8:
-            shaderIdx = ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_uint8;
-            converterIdx = ShaderInfo::convert_float32_to_uint8;
-            break;
-        case DeviceImage::UInt16:
-            shaderIdx = ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_uint16;
-            converterIdx = ShaderInfo::convert_float32_to_uint16;
-            break;
-        case DeviceImage::Float16:
-            shaderIdx = ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float16;
-            converterIdx = ShaderInfo::convert_float32_to_float16;
-            break;
-        case DeviceImage::Float32:
-            shaderIdx = ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float32;
-            break;
-        default: err = vk::Result::eErrorUnknown; return;
-        }
-        p = pipeline(shaderIdx);
-        if (p)
+        if (conv3x3_16to4_identity_pixelshuffle_4to1)
         {
             err = ds.update(l, { *tmpI, *out, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *out), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_16to4_identity_pixelshuffle_4to1, ds[l], pushConstantParam.set(*tmpI, *out), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eTransferRead);
         }
         else
         {
-            p = pipeline(ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float32);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto& outFloatImageBuffer = outFloatImageBuffers.local(context, &err); if (err != vk::Result::eSuccess) return;
             auto& outFloat = outFloatImageBuffer.get(out->width(), out->height(), out->channels(), DeviceImage::Float32, Buffer::Usage::STORAGE, nullptr, &err); if (err != vk::Result::eSuccess) return;
 
             err = ds.update(l, { *tmpI, outFloat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, outFloat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(pipeline(ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float32), ds[l], pushConstantParam.set(*tmpI, outFloat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
 
-            p = pipeline(converterIdx);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto packedSize = 4 / out->elementSize();
             auto rangeW = ac::util::align(out->width(), packedSize) / packedSize;
-            auto dsIdx = model.kernels() + 1;
-            err = ds.update(dsIdx, { outFloat, *out }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[dsIdx], pushConstantParam.set(outFloat, *out), rangeW, out->height()); if (err != vk::Result::eSuccess) return;
+            auto rangeH = out->height();
+            auto cidx = model.kernels() + 1;
+            err = ds.update(cidx, { outFloat, *out }); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(convert_from_float32, ds[cidx], pushConstantParam.set(outFloat, *out), rangeW, rangeH); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eTransferRead);
         }
 
         ccmd.copyBuffer(outStaging, outTransfer, outTransfer.size());
         err = ccmd.end(); if (err != vk::Result::eSuccess) return;
     }
-
     err = ccmd.submit(); if (err != vk::Result::eSuccess) return;
     err = ccmd.wait(); if (err != vk::Result::eSuccess) return;
 
@@ -2925,161 +2747,123 @@ void ac::core::vulkan::VulkanProcessor<ac::core::model::ArtCNN<32>>::process(con
         auto tmpI = &tmp2;
         auto tmpO = &tmp1;
         int l = 0;
-        auto shaderIdx = -1;
-        auto converterIdx = -1;
-        const Pipeline* p = nullptr;
         PushConstantParam pushConstantParam{};
+
+        const Pipeline* convert_to_float32 = nullptr;
+        const Pipeline* convert_from_float32 = nullptr;
+        const Pipeline* conv3x3_1to32_identity = nullptr;
+        const Pipeline* conv3x3_32to4_identity_pixelshuffle_4to1 = nullptr;
+        auto conv3x3_32to32_relu = pipeline(ShaderInfo::conv3x3_32to32_relu);
+        auto conv3x3_32to32_identity_add = pipeline(ShaderInfo::conv3x3_32to32_identity_add);
+
+        switch (in->type())
+        {
+        case DeviceImage::UInt8:
+            conv3x3_1to32_identity = pipeline(ShaderInfo::conv3x3_1to32_identity_uint8);
+            convert_to_float32 = pipeline(ShaderInfo::convert_uint8_to_float32);
+            break;
+        case DeviceImage::UInt16:
+            conv3x3_1to32_identity = pipeline(ShaderInfo::conv3x3_1to32_identity_uint16);
+            convert_to_float32 = pipeline(ShaderInfo::convert_uint16_to_float32);
+            break;
+        case DeviceImage::Float16:
+            conv3x3_1to32_identity = pipeline(ShaderInfo::conv3x3_1to32_identity_float16);
+            convert_to_float32 = pipeline(ShaderInfo::convert_float16_to_float32);
+            break;
+        case DeviceImage::Float32:
+            conv3x3_1to32_identity = pipeline(ShaderInfo::conv3x3_1to32_identity_float32);
+            break;
+        default: err = vk::Result::eErrorUnknown; return;
+        }
+        switch (out->type())
+        {
+        case DeviceImage::UInt8:
+            conv3x3_32to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_32to4_identity_pixelshuffle_4to1_uint8);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_uint8);
+            break;
+        case DeviceImage::UInt16:
+            conv3x3_32to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_32to4_identity_pixelshuffle_4to1_uint16);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_uint16);
+            break;
+        case DeviceImage::Float16:
+            conv3x3_32to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_32to4_identity_pixelshuffle_4to1_float16);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_float16);
+            break;
+        case DeviceImage::Float32:
+            conv3x3_32to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_32to4_identity_pixelshuffle_4to1_float32);
+            break;
+        default: err = vk::Result::eErrorUnknown; return;
+        }
 
         err = ccmd.begin(); if (err != vk::Result::eSuccess) return;
         ccmd.copyBuffer(inTransfer, inStaging, inTransfer.size());
         ccmd.barrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eTransferWrite, vk::AccessFlagBits::eShaderRead);
 
-        switch (in->type())
-        {
-        case DeviceImage::UInt8:
-            shaderIdx = ShaderInfo::conv3x3_1to32_identity_uint8;
-            converterIdx = ShaderInfo::convert_uint8_to_float32;
-            break;
-        case DeviceImage::UInt16:
-            shaderIdx = ShaderInfo::conv3x3_1to32_identity_uint16;
-            converterIdx = ShaderInfo::convert_uint16_to_float32;
-            break;
-        case DeviceImage::Float16:
-            shaderIdx = ShaderInfo::conv3x3_1to32_identity_float16;
-            converterIdx = ShaderInfo::convert_float16_to_float32;
-            break;
-        case DeviceImage::Float32:
-            shaderIdx = ShaderInfo::conv3x3_1to32_identity_float32;
-            break;
-        default: err = vk::Result::eErrorUnknown; return;
-        }
-        p = pipeline(shaderIdx);
-        if (p)
+        if (conv3x3_1to32_identity)
         {
             err = ds.update(l, { *in, feat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*in, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_1to32_identity, ds[l], pushConstantParam.set(*in, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         }
         else
         {
-            p = pipeline(converterIdx);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto& inFloatImageBuffer = inFloatImageBuffers.local(context, &err); if (err != vk::Result::eSuccess) return;
             auto& inFloat = inFloatImageBuffer.get(in->width(), in->height(), in->channels(), DeviceImage::Float32, Buffer::Usage::STORAGE, nullptr, &err); if (err != vk::Result::eSuccess) return;
             auto packedSize = 4 / in->elementSize();
             auto rangeW = ac::util::align(in->width(), packedSize) / packedSize;
-            auto dsIdx = model.kernels();
-            err = ds.update(dsIdx, { *in, inFloat }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[dsIdx], pushConstantParam.set(*in, inFloat), rangeW, in->height()); if (err != vk::Result::eSuccess) return;
+            auto rangeH = in->height();
+            auto cidx = model.kernels();
+            err = ds.update(cidx, { *in, inFloat }); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(convert_to_float32, ds[cidx], pushConstantParam.set(*in, inFloat), rangeW, rangeH); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
 
-            p = pipeline(ShaderInfo::conv3x3_1to32_identity_float32);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             err = ds.update(l, { inFloat, feat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(inFloat, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(pipeline(ShaderInfo::conv3x3_1to32_identity_float32), ds[l], pushConstantParam.set(inFloat, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         }
         l++;
-
-        shaderIdx = ShaderInfo::conv3x3_32to32_relu;
-        p = pipeline(shaderIdx);
-        if (!p)
-        {
-            err = vk::Result::eErrorPipelineCompileRequiredEXT;
-            return;
-        }
         err = ds.update(l, { feat, *tmpO, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-        err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(feat, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+        err = ccmd.dispatch2D(conv3x3_32to32_relu, ds[l], pushConstantParam.set(feat, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
         ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         l++; std::swap(tmpI, tmpO);
-
         for (int i = 0; i < model.blocks() - 1; i++)
         {
             err = ds.update(l, { *tmpI, *tmpO, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_32to32_relu, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
             l++; std::swap(tmpI, tmpO);
         }
-
-        shaderIdx = ShaderInfo::conv3x3_32to32_identity_add;
-        p = pipeline(shaderIdx);
-        if (!p)
-        {
-            err = vk::Result::eErrorPipelineCompileRequiredEXT;
-            return;
-        }
         err = ds.update(l, { *tmpI, *tmpO, feat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-        err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+        err = ccmd.dispatch2D(conv3x3_32to32_identity_add, ds[l], pushConstantParam.set(*tmpI, *tmpO, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
         ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         l++; std::swap(tmpI, tmpO);
-
-        switch (out->type())
-        {
-        case DeviceImage::UInt8:
-            shaderIdx = ShaderInfo::conv3x3_32to4_identity_pixelshuffle_4to1_uint8;
-            converterIdx = ShaderInfo::convert_float32_to_uint8;
-            break;
-        case DeviceImage::UInt16:
-            shaderIdx = ShaderInfo::conv3x3_32to4_identity_pixelshuffle_4to1_uint16;
-            converterIdx = ShaderInfo::convert_float32_to_uint16;
-            break;
-        case DeviceImage::Float16:
-            shaderIdx = ShaderInfo::conv3x3_32to4_identity_pixelshuffle_4to1_float16;
-            converterIdx = ShaderInfo::convert_float32_to_float16;
-            break;
-        case DeviceImage::Float32:
-            shaderIdx = ShaderInfo::conv3x3_32to4_identity_pixelshuffle_4to1_float32;
-            break;
-        default: err = vk::Result::eErrorUnknown; return;
-        }
-        p = pipeline(shaderIdx);
-        if (p)
+        if (conv3x3_32to4_identity_pixelshuffle_4to1)
         {
             err = ds.update(l, { *tmpI, *out, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *out), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_32to4_identity_pixelshuffle_4to1, ds[l], pushConstantParam.set(*tmpI, *out), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eTransferRead);
         }
         else
         {
-            p = pipeline(ShaderInfo::conv3x3_32to4_identity_pixelshuffle_4to1_float32);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto& outFloatImageBuffer = outFloatImageBuffers.local(context, &err); if (err != vk::Result::eSuccess) return;
             auto& outFloat = outFloatImageBuffer.get(out->width(), out->height(), out->channels(), DeviceImage::Float32, Buffer::Usage::STORAGE, nullptr, &err); if (err != vk::Result::eSuccess) return;
 
             err = ds.update(l, { *tmpI, outFloat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, outFloat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(pipeline(ShaderInfo::conv3x3_32to4_identity_pixelshuffle_4to1_float32), ds[l], pushConstantParam.set(*tmpI, outFloat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
 
-            p = pipeline(converterIdx);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto packedSize = 4 / out->elementSize();
             auto rangeW = ac::util::align(out->width(), packedSize) / packedSize;
-            auto dsIdx = model.kernels() + 1;
-            err = ds.update(dsIdx, { outFloat, *out }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[dsIdx], pushConstantParam.set(outFloat, *out), rangeW, out->height()); if (err != vk::Result::eSuccess) return;
+            auto rangeH = out->height();
+            auto cidx = model.kernels() + 1;
+            err = ds.update(cidx, { outFloat, *out }); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(convert_from_float32, ds[cidx], pushConstantParam.set(outFloat, *out), rangeW, rangeH); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eTransferRead);
         }
 
         ccmd.copyBuffer(outStaging, outTransfer, outTransfer.size());
         err = ccmd.end(); if (err != vk::Result::eSuccess) return;
     }
-
     err = ccmd.submit(); if (err != vk::Result::eSuccess) return;
     err = ccmd.wait(); if (err != vk::Result::eSuccess) return;
 
@@ -3166,161 +2950,123 @@ void ac::core::vulkan::VulkanProcessor<ac::core::model::FSRCNNX<8>>::process(con
         auto tmpI = &tmp2;
         auto tmpO = &tmp1;
         int l = 0;
-        auto shaderIdx = -1;
-        auto converterIdx = -1;
-        const Pipeline* p = nullptr;
         PushConstantParam pushConstantParam{};
+
+        const Pipeline* convert_to_float32 = nullptr;
+        const Pipeline* convert_from_float32 = nullptr;
+        const Pipeline* conv5x5_1to8_identity = nullptr;
+        const Pipeline* conv3x3_8to4_identity_pixelshuffle_4to1 = nullptr;
+        auto conv3x3_8to8_prelu = pipeline(ShaderInfo::conv3x3_8to8_prelu);
+        auto conv3x3_8to8_prelu_conv1x1_8to8_add_prelu = pipeline(ShaderInfo::conv3x3_8to8_prelu_conv1x1_8to8_add_prelu);
+
+        switch (in->type())
+        {
+        case DeviceImage::UInt8:
+            conv5x5_1to8_identity = pipeline(ShaderInfo::conv5x5_1to8_identity_uint8);
+            convert_to_float32 = pipeline(ShaderInfo::convert_uint8_to_float32);
+            break;
+        case DeviceImage::UInt16:
+            conv5x5_1to8_identity = pipeline(ShaderInfo::conv5x5_1to8_identity_uint16);
+            convert_to_float32 = pipeline(ShaderInfo::convert_uint16_to_float32);
+            break;
+        case DeviceImage::Float16:
+            conv5x5_1to8_identity = pipeline(ShaderInfo::conv5x5_1to8_identity_float16);
+            convert_to_float32 = pipeline(ShaderInfo::convert_float16_to_float32);
+            break;
+        case DeviceImage::Float32:
+            conv5x5_1to8_identity = pipeline(ShaderInfo::conv5x5_1to8_identity_float32);
+            break;
+        default: err = vk::Result::eErrorUnknown; return;
+        }
+        switch (out->type())
+        {
+        case DeviceImage::UInt8:
+            conv3x3_8to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_uint8);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_uint8);
+            break;
+        case DeviceImage::UInt16:
+            conv3x3_8to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_uint16);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_uint16);
+            break;
+        case DeviceImage::Float16:
+            conv3x3_8to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_float16);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_float16);
+            break;
+        case DeviceImage::Float32:
+            conv3x3_8to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_float32);
+            break;
+        default: err = vk::Result::eErrorUnknown; return;
+        }
 
         err = ccmd.begin(); if (err != vk::Result::eSuccess) return;
         ccmd.copyBuffer(inTransfer, inStaging, inTransfer.size());
         ccmd.barrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eTransferWrite, vk::AccessFlagBits::eShaderRead);
 
-        switch (in->type())
-        {
-        case DeviceImage::UInt8:
-            shaderIdx = ShaderInfo::conv5x5_1to8_identity_uint8;
-            converterIdx = ShaderInfo::convert_uint8_to_float32;
-            break;
-        case DeviceImage::UInt16:
-            shaderIdx = ShaderInfo::conv5x5_1to8_identity_uint16;
-            converterIdx = ShaderInfo::convert_uint16_to_float32;
-            break;
-        case DeviceImage::Float16:
-            shaderIdx = ShaderInfo::conv5x5_1to8_identity_float16;
-            converterIdx = ShaderInfo::convert_float16_to_float32;
-            break;
-        case DeviceImage::Float32:
-            shaderIdx = ShaderInfo::conv5x5_1to8_identity_float32;
-            break;
-        default: err = vk::Result::eErrorUnknown; return;
-        }
-        p = pipeline(shaderIdx);
-        if (p)
+        if (conv5x5_1to8_identity)
         {
             err = ds.update(l, { *in, feat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*in, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv5x5_1to8_identity, ds[l], pushConstantParam.set(*in, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         }
         else
         {
-            p = pipeline(converterIdx);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto& inFloatImageBuffer = inFloatImageBuffers.local(context, &err); if (err != vk::Result::eSuccess) return;
             auto& inFloat = inFloatImageBuffer.get(in->width(), in->height(), in->channels(), DeviceImage::Float32, Buffer::Usage::STORAGE, nullptr, &err); if (err != vk::Result::eSuccess) return;
             auto packedSize = 4 / in->elementSize();
             auto rangeW = ac::util::align(in->width(), packedSize) / packedSize;
-            auto dsIdx = model.kernels();
-            err = ds.update(dsIdx, { *in, inFloat }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[dsIdx], pushConstantParam.set(*in, inFloat), rangeW, in->height()); if (err != vk::Result::eSuccess) return;
+            auto rangeH = in->height();
+            auto cidx = model.kernels();
+            err = ds.update(cidx, { *in, inFloat }); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(convert_to_float32, ds[cidx], pushConstantParam.set(*in, inFloat), rangeW, rangeH); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
 
-            p = pipeline(ShaderInfo::conv5x5_1to8_identity_float32);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             err = ds.update(l, { inFloat, feat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(inFloat, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(pipeline(ShaderInfo::conv5x5_1to8_identity_float32), ds[l], pushConstantParam.set(inFloat, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         }
         l++;
-
-        shaderIdx = ShaderInfo::conv3x3_8to8_prelu;
-        p = pipeline(shaderIdx);
-        if (!p)
-        {
-            err = vk::Result::eErrorPipelineCompileRequiredEXT;
-            return;
-        }
         err = ds.update(l, { feat, *tmpO, kernel(l), bias(l), alpha(l) }); if (err != vk::Result::eSuccess) return;
-        err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(feat, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+        err = ccmd.dispatch2D(conv3x3_8to8_prelu, ds[l], pushConstantParam.set(feat, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
         ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         l++; std::swap(tmpI, tmpO);
-
         for (int i = 0; i < model.blocks() - 2; i++)
         {
             err = ds.update(l, { *tmpI, *tmpO, kernel(l), bias(l), alpha(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_8to8_prelu, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
             l++; std::swap(tmpI, tmpO);
         }
-
-        shaderIdx = ShaderInfo::conv3x3_8to8_prelu_conv1x1_8to8_add_prelu;
-        p = pipeline(shaderIdx);
-        if (!p)
-        {
-            err = vk::Result::eErrorPipelineCompileRequiredEXT;
-            return;
-        }
         err = ds.update(l, { *tmpI, *tmpO, feat, kernel(l), bias(l), alpha(l), kernel(l + 1), bias(l + 1), alpha(l + 1) }); if (err != vk::Result::eSuccess) return;
-        err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+        err = ccmd.dispatch2D(conv3x3_8to8_prelu_conv1x1_8to8_add_prelu, ds[l], pushConstantParam.set(*tmpI, *tmpO, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
         ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         l += 2; std::swap(tmpI, tmpO);
-
-        switch (out->type())
-        {
-        case DeviceImage::UInt8:
-            shaderIdx = ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_uint8;
-            converterIdx = ShaderInfo::convert_float32_to_uint8;
-            break;
-        case DeviceImage::UInt16:
-            shaderIdx = ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_uint16;
-            converterIdx = ShaderInfo::convert_float32_to_uint16;
-            break;
-        case DeviceImage::Float16:
-            shaderIdx = ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_float16;
-            converterIdx = ShaderInfo::convert_float32_to_float16;
-            break;
-        case DeviceImage::Float32:
-            shaderIdx = ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_float32;
-            break;
-        default: err = vk::Result::eErrorUnknown; return;
-        }
-        p = pipeline(shaderIdx);
-        if (p)
+        if (conv3x3_8to4_identity_pixelshuffle_4to1)
         {
             err = ds.update(l, { *tmpI, *out, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *out), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_8to4_identity_pixelshuffle_4to1, ds[l], pushConstantParam.set(*tmpI, *out), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eTransferRead);
         }
         else
         {
-            p = pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_float32);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto& outFloatImageBuffer = outFloatImageBuffers.local(context, &err); if (err != vk::Result::eSuccess) return;
             auto& outFloat = outFloatImageBuffer.get(out->width(), out->height(), out->channels(), DeviceImage::Float32, Buffer::Usage::STORAGE, nullptr, &err); if (err != vk::Result::eSuccess) return;
 
             err = ds.update(l, { *tmpI, outFloat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, outFloat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(pipeline(ShaderInfo::conv3x3_8to4_identity_pixelshuffle_4to1_float32), ds[l], pushConstantParam.set(*tmpI, outFloat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
 
-            p = pipeline(converterIdx);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto packedSize = 4 / out->elementSize();
             auto rangeW = ac::util::align(out->width(), packedSize) / packedSize;
-            auto dsIdx = model.kernels() + 1;
-            err = ds.update(dsIdx, { outFloat, *out }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[dsIdx], pushConstantParam.set(outFloat, *out), rangeW, out->height()); if (err != vk::Result::eSuccess) return;
+            auto rangeH = out->height();
+            auto cidx = model.kernels() + 1;
+            err = ds.update(cidx, { outFloat, *out }); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(convert_from_float32, ds[cidx], pushConstantParam.set(outFloat, *out), rangeW, rangeH); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eTransferRead);
         }
 
         ccmd.copyBuffer(outStaging, outTransfer, outTransfer.size());
         err = ccmd.end(); if (err != vk::Result::eSuccess) return;
     }
-
     err = ccmd.submit(); if (err != vk::Result::eSuccess) return;
     err = ccmd.wait(); if (err != vk::Result::eSuccess) return;
 
@@ -3407,161 +3153,123 @@ void ac::core::vulkan::VulkanProcessor<ac::core::model::FSRCNNX<16>>::process(co
         auto tmpI = &tmp2;
         auto tmpO = &tmp1;
         int l = 0;
-        auto shaderIdx = -1;
-        auto converterIdx = -1;
-        const Pipeline* p = nullptr;
         PushConstantParam pushConstantParam{};
+
+        const Pipeline* convert_to_float32 = nullptr;
+        const Pipeline* convert_from_float32 = nullptr;
+        const Pipeline* conv5x5_1to16_identity = nullptr;
+        const Pipeline* conv3x3_16to4_identity_pixelshuffle_4to1 = nullptr;
+        auto conv3x3_16to16_prelu = pipeline(ShaderInfo::conv3x3_16to16_prelu);
+        auto conv3x3_16to16_prelu_conv1x1_16to16_add_prelu = pipeline(ShaderInfo::conv3x3_16to16_prelu_conv1x1_16to16_add_prelu);
+
+        switch (in->type())
+        {
+        case DeviceImage::UInt8:
+            conv5x5_1to16_identity = pipeline(ShaderInfo::conv5x5_1to16_identity_uint8);
+            convert_to_float32 = pipeline(ShaderInfo::convert_uint8_to_float32);
+            break;
+        case DeviceImage::UInt16:
+            conv5x5_1to16_identity = pipeline(ShaderInfo::conv5x5_1to16_identity_uint16);
+            convert_to_float32 = pipeline(ShaderInfo::convert_uint16_to_float32);
+            break;
+        case DeviceImage::Float16:
+            conv5x5_1to16_identity = pipeline(ShaderInfo::conv5x5_1to16_identity_float16);
+            convert_to_float32 = pipeline(ShaderInfo::convert_float16_to_float32);
+            break;
+        case DeviceImage::Float32:
+            conv5x5_1to16_identity = pipeline(ShaderInfo::conv5x5_1to16_identity_float32);
+            break;
+        default: err = vk::Result::eErrorUnknown; return;
+        }
+        switch (out->type())
+        {
+        case DeviceImage::UInt8:
+            conv3x3_16to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_uint8);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_uint8);
+            break;
+        case DeviceImage::UInt16:
+            conv3x3_16to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_uint16);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_uint16);
+            break;
+        case DeviceImage::Float16:
+            conv3x3_16to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float16);
+            convert_from_float32 = pipeline(ShaderInfo::convert_float32_to_float16);
+            break;
+        case DeviceImage::Float32:
+            conv3x3_16to4_identity_pixelshuffle_4to1 = pipeline(ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float32);
+            break;
+        default: err = vk::Result::eErrorUnknown; return;
+        }
 
         err = ccmd.begin(); if (err != vk::Result::eSuccess) return;
         ccmd.copyBuffer(inTransfer, inStaging, inTransfer.size());
         ccmd.barrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eTransferWrite, vk::AccessFlagBits::eShaderRead);
 
-        switch (in->type())
-        {
-        case DeviceImage::UInt8:
-            shaderIdx = ShaderInfo::conv5x5_1to16_identity_uint8;
-            converterIdx = ShaderInfo::convert_uint8_to_float32;
-            break;
-        case DeviceImage::UInt16:
-            shaderIdx = ShaderInfo::conv5x5_1to16_identity_uint16;
-            converterIdx = ShaderInfo::convert_uint16_to_float32;
-            break;
-        case DeviceImage::Float16:
-            shaderIdx = ShaderInfo::conv5x5_1to16_identity_float16;
-            converterIdx = ShaderInfo::convert_float16_to_float32;
-            break;
-        case DeviceImage::Float32:
-            shaderIdx = ShaderInfo::conv5x5_1to16_identity_float32;
-            break;
-        default: err = vk::Result::eErrorUnknown; return;
-        }
-        p = pipeline(shaderIdx);
-        if (p)
+        if (conv5x5_1to16_identity)
         {
             err = ds.update(l, { *in, feat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*in, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv5x5_1to16_identity, ds[l], pushConstantParam.set(*in, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         }
         else
         {
-            p = pipeline(converterIdx);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto& inFloatImageBuffer = inFloatImageBuffers.local(context, &err); if (err != vk::Result::eSuccess) return;
             auto& inFloat = inFloatImageBuffer.get(in->width(), in->height(), in->channels(), DeviceImage::Float32, Buffer::Usage::STORAGE, nullptr, &err); if (err != vk::Result::eSuccess) return;
             auto packedSize = 4 / in->elementSize();
             auto rangeW = ac::util::align(in->width(), packedSize) / packedSize;
-            auto dsIdx = model.kernels();
-            err = ds.update(dsIdx, { *in, inFloat }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[dsIdx], pushConstantParam.set(*in, inFloat), rangeW, in->height()); if (err != vk::Result::eSuccess) return;
+            auto rangeH = in->height();
+            auto cidx = model.kernels();
+            err = ds.update(cidx, { *in, inFloat }); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(convert_to_float32, ds[cidx], pushConstantParam.set(*in, inFloat), rangeW, rangeH); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
 
-            p = pipeline(ShaderInfo::conv5x5_1to16_identity_float32);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             err = ds.update(l, { inFloat, feat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(inFloat, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(pipeline(ShaderInfo::conv5x5_1to16_identity_float32), ds[l], pushConstantParam.set(inFloat, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         }
         l++;
-
-        shaderIdx = ShaderInfo::conv3x3_16to16_prelu;
-        p = pipeline(shaderIdx);
-        if (!p)
-        {
-            err = vk::Result::eErrorPipelineCompileRequiredEXT;
-            return;
-        }
         err = ds.update(l, { feat, *tmpO, kernel(l), bias(l), alpha(l) }); if (err != vk::Result::eSuccess) return;
-        err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(feat, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+        err = ccmd.dispatch2D(conv3x3_16to16_prelu, ds[l], pushConstantParam.set(feat, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
         ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         l++; std::swap(tmpI, tmpO);
-
         for (int i = 0; i < model.blocks() - 2; i++)
         {
             err = ds.update(l, { *tmpI, *tmpO, kernel(l), bias(l), alpha(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_16to16_prelu, ds[l], pushConstantParam.set(*tmpI, *tmpO), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
             l++; std::swap(tmpI, tmpO);
         }
-
-        shaderIdx = ShaderInfo::conv3x3_16to16_prelu_conv1x1_16to16_add_prelu;
-        p = pipeline(shaderIdx);
-        if (!p)
-        {
-            err = vk::Result::eErrorPipelineCompileRequiredEXT;
-            return;
-        }
         err = ds.update(l, { *tmpI, *tmpO, feat, kernel(l), bias(l), alpha(l), kernel(l + 1), bias(l + 1), alpha(l + 1) }); if (err != vk::Result::eSuccess) return;
-        err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *tmpO, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+        err = ccmd.dispatch2D(conv3x3_16to16_prelu_conv1x1_16to16_add_prelu, ds[l], pushConstantParam.set(*tmpI, *tmpO, feat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
         ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
         l += 2; std::swap(tmpI, tmpO);
-
-        switch (out->type())
-        {
-        case DeviceImage::UInt8:
-            shaderIdx = ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_uint8;
-            converterIdx = ShaderInfo::convert_float32_to_uint8;
-            break;
-        case DeviceImage::UInt16:
-            shaderIdx = ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_uint16;
-            converterIdx = ShaderInfo::convert_float32_to_uint16;
-            break;
-        case DeviceImage::Float16:
-            shaderIdx = ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float16;
-            converterIdx = ShaderInfo::convert_float32_to_float16;
-            break;
-        case DeviceImage::Float32:
-            shaderIdx = ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float32;
-            break;
-        default: err = vk::Result::eErrorUnknown; return;
-        }
-        p = pipeline(shaderIdx);
-        if (p)
+        if (conv3x3_16to4_identity_pixelshuffle_4to1)
         {
             err = ds.update(l, { *tmpI, *out, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, *out), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(conv3x3_16to4_identity_pixelshuffle_4to1, ds[l], pushConstantParam.set(*tmpI, *out), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eTransferRead);
         }
         else
         {
-            p = pipeline(ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float32);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto& outFloatImageBuffer = outFloatImageBuffers.local(context, &err); if (err != vk::Result::eSuccess) return;
             auto& outFloat = outFloatImageBuffer.get(out->width(), out->height(), out->channels(), DeviceImage::Float32, Buffer::Usage::STORAGE, nullptr, &err); if (err != vk::Result::eSuccess) return;
 
             err = ds.update(l, { *tmpI, outFloat, kernel(l), bias(l) }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[l], pushConstantParam.set(*tmpI, outFloat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(pipeline(ShaderInfo::conv3x3_16to4_identity_pixelshuffle_4to1_float32), ds[l], pushConstantParam.set(*tmpI, outFloat), in->width(), in->height()); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eShaderRead);
 
-            p = pipeline(converterIdx);
-            if (!p)
-            {
-                err = vk::Result::eErrorPipelineCompileRequiredEXT;
-                return;
-            }
             auto packedSize = 4 / out->elementSize();
             auto rangeW = ac::util::align(out->width(), packedSize) / packedSize;
-            auto dsIdx = model.kernels() + 1;
-            err = ds.update(dsIdx, { outFloat, *out }); if (err != vk::Result::eSuccess) return;
-            err = ccmd.dispatch2D(*p, ds[dsIdx], pushConstantParam.set(outFloat, *out), rangeW, out->height()); if (err != vk::Result::eSuccess) return;
+            auto rangeH = out->height();
+            auto cidx = model.kernels() + 1;
+            err = ds.update(cidx, { outFloat, *out }); if (err != vk::Result::eSuccess) return;
+            err = ccmd.dispatch2D(convert_from_float32, ds[cidx], pushConstantParam.set(outFloat, *out), rangeW, rangeH); if (err != vk::Result::eSuccess) return;
             ccmd.barrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eTransferRead);
         }
 
         ccmd.copyBuffer(outStaging, outTransfer, outTransfer.size());
         err = ccmd.end(); if (err != vk::Result::eSuccess) return;
     }
-
     err = ccmd.submit(); if (err != vk::Result::eSuccess) return;
     err = ccmd.wait(); if (err != vk::Result::eSuccess) return;
 

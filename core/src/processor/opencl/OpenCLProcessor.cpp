@@ -853,8 +853,9 @@ void ac::core::opencl::OpenCLProcessor<ac::core::model::ARNet<8>>::process(const
     err = conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add.setArg(13, alphaOffset(l + 1)); if (err != CL_SUCCESS) return;
     err = conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add.setArg(14, feat); if (err != CL_SUCCESS) return;
     err = cmdq.enqueueNDRangeKernel(conv3x3_8to8_identity_residual_conv1x1_8to8_prelu_add, cl::NullRange, { srcRangeW, srcRangeH }, { WorkGroupSize::x, WorkGroupSize::y }); if (err != CL_SUCCESS) return; l += 2;
+    std::swap(tmpResI, tmpResO);
     // upscale
-    err = conv3x3_8to4_identity_pixelshuffle_4to1_add.setArg(0, *tmpResO); if (err != CL_SUCCESS) return;
+    err = conv3x3_8to4_identity_pixelshuffle_4to1_add.setArg(0, *tmpResI); if (err != CL_SUCCESS) return;
     err = conv3x3_8to4_identity_pixelshuffle_4to1_add.setArg(1, out); if (err != CL_SUCCESS) return;
     err = conv3x3_8to4_identity_pixelshuffle_4to1_add.setArg(2, kernel(l)); if (err != CL_SUCCESS) return;
     err = conv3x3_8to4_identity_pixelshuffle_4to1_add.setArg(3, kernelOffset(l)); if (err != CL_SUCCESS) return;
