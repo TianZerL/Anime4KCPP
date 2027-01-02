@@ -18,6 +18,8 @@ public:
     static constexpr int CPU = 0;
     static constexpr int OpenCL = 1;
     static constexpr int CUDA = 2;
+    static constexpr int Vulkan = 3;
+    static constexpr int DirectX11 = 4;
 
 public:
     AC_CORE_EXPORT Processor() noexcept;
@@ -30,6 +32,7 @@ public:
 
     AC_CORE_EXPORT virtual bool ok() noexcept;
     AC_CORE_EXPORT virtual const char* error() noexcept;
+    AC_CORE_EXPORT virtual bool native() const noexcept;
     AC_CORE_EXPORT virtual const char* name() const noexcept = 0;
     AC_CORE_EXPORT virtual int type() const noexcept = 0;
     AC_CORE_EXPORT virtual const char* typeName() const noexcept = 0;

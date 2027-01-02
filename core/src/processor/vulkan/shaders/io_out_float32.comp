@@ -1,0 +1,7 @@
+#define otype float
+#define otvec2 vec2
+#define otvec4 vec4
+
+#define buffer_out1(buf, i, v) ((buf)[i] = (v))
+#define buffer_out2(buf, i, v) ((buf)[i] = (v))
+#define buffer_out4(buf, i, v) ((buf)[i] = (v))

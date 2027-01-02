@@ -1,0 +1,7 @@
+#define otype uint16_t
+#define otvec2 u16vec2
+#define otvec4 u16vec4
+
+#define buffer_out1(buf, i, v) ((buf)[i] = uint16_t(uint((v) * 65535.0 + 0.5)))
+#define buffer_out2(buf, i, v) ((buf)[i] = u16vec2(uvec2((v) * 65535.0 + 0.5)))
+#define buffer_out4(buf, i, v) ((buf)[i] = u16vec4(uvec4((v) * 65535.0 + 0.5)))

@@ -1,0 +1,151 @@
+// #include "common.comp"
+
+layout(std430, set = 0, binding = 0) readonly buffer SrcBuffer { sfpvec4 data[]; } src;
+layout(std430, set = 0, binding = 1) writeonly buffer DstBuffer { otvec2 data[]; } dst;
+layout(std430, set = 0, binding = 2) readonly buffer Kernel1Buffer { vec4 data[]; } kernels1;
+layout(std430, set = 0, binding = 3) readonly buffer Bias1Buffer { vec4 data[]; } biases1;
+layout(std430, set = 0, binding = 4) readonly buffer Kernel2Buffer { vec4 data[]; } kernels2;
+
+layout(push_constant) uniform Params {
+    ImageInfo src;
+    ImageInfo dst;
+} params;
+
+void main()
+{
+    const int x = int(gl_GlobalInvocationID.x);
+    const int y = int(gl_GlobalInvocationID.y);
+    if (x >= params.src.width || y >= params.src.height) return;
+
+    const int x0 = clamp(x - 1, 0, params.src.width  - 1) * 2;
+    const int x1 = x * 2;
+    const int x2 = clamp(x + 1, 0, params.src.width  - 1) * 2;
+
+    const int src_pitch_sfpvec4 = params.src.pitch_elements >> 2;
+    const int y0 = clamp(y - 1, 0, params.src.height - 1) * src_pitch_sfpvec4;
+    const int y1 = y * src_pitch_sfpvec4;
+    const int y2 = clamp(y + 1, 0, params.src.height - 1) * src_pitch_sfpvec4;
+
+    vec4 v_lo = biases1.data[0];
+    vec4 v_hi = biases1.data[1];
+
+    {
+        const vec4 r0 = buffer_ld4(src.data, y0 + x0);
+        const vec4 r1 = buffer_ld4(src.data, y0 + x1);
+        const vec4 r2 = buffer_ld4(src.data, y0 + x2);
+        const vec4 r3 = buffer_ld4(src.data, y1 + x0);
+        const vec4 r4 = buffer_ld4(src.data, y1 + x1);
+        const vec4 r5 = buffer_ld4(src.data, y1 + x2);
+        const vec4 r6 = buffer_ld4(src.data, y2 + x0);
+        const vec4 r7 = buffer_ld4(src.data, y2 + x1);
+        const vec4 r8 = buffer_ld4(src.data, y2 + x2);
+
+        for (int n = 0; n < 4; n++)
+        {
+            const int k = n * 9 * 2;
+            const vec4 s =
+                r0 * kernels1.data[k +  0] +
+                r1 * kernels1.data[k +  2] +
+                r2 * kernels1.data[k +  4] +
+                r3 * kernels1.data[k +  6] +
+                r4 * kernels1.data[k +  8] +
+                r5 * kernels1.data[k + 10] +
+                r6 * kernels1.data[k + 12] +
+                r7 * kernels1.data[k + 14] +
+                r8 * kernels1.data[k + 16];
+
+            v_lo[n] += (s.x + s.y) + (s.z + s.w);
+        }
+        for (int n = 0; n < 4; n++)
+        {
+            const int k = (n + 4) * 9 * 2;
+            const vec4 s =
+                r0 * kernels1.data[k +  0] +
+                r1 * kernels1.data[k +  2] +
+                r2 * kernels1.data[k +  4] +
+                r3 * kernels1.data[k +  6] +
+                r4 * kernels1.data[k +  8] +
+                r5 * kernels1.data[k + 10] +
+                r6 * kernels1.data[k + 12] +
+                r7 * kernels1.data[k + 14] +
+                r8 * kernels1.data[k + 16];
+
+            v_hi[n] += (s.x + s.y) + (s.z + s.w);
+        }
+    }
+
+    {
+        const vec4 r0 = buffer_ld4(src.data, y0 + x0 + 1);
+        const vec4 r1 = buffer_ld4(src.data, y0 + x1 + 1);
+        const vec4 r2 = buffer_ld4(src.data, y0 + x2 + 1);
+        const vec4 r3 = buffer_ld4(src.data, y1 + x0 + 1);
+        const vec4 r4 = buffer_ld4(src.data, y1 + x1 + 1);
+        const vec4 r5 = buffer_ld4(src.data, y1 + x2 + 1);
+        const vec4 r6 = buffer_ld4(src.data, y2 + x0 + 1);
+        const vec4 r7 = buffer_ld4(src.data, y2 + x1 + 1);
+        const vec4 r8 = buffer_ld4(src.data, y2 + x2 + 1);
+
+        for (int n = 0; n < 4; n++)
+        {
+            const int k = n * 9 * 2;
+            const vec4 s =
+                r0 * kernels1.data[k +  1] +
+                r1 * kernels1.data[k +  3] +
+                r2 * kernels1.data[k +  5] +
+                r3 * kernels1.data[k +  7] +
+                r4 * kernels1.data[k +  9] +
+                r5 * kernels1.data[k + 11] +
+                r6 * kernels1.data[k + 13] +
+                r7 * kernels1.data[k + 15] +
+                r8 * kernels1.data[k + 17];
+
+            v_lo[n] += (s.x + s.y) + (s.z + s.w);
+        }
+        for (int n = 0; n < 4; n++)
+        {
+            const int k = (n + 4) * 9 * 2;
+            const vec4 s =
+                r0 * kernels1.data[k +  1] +
+                r1 * kernels1.data[k +  3] +
+                r2 * kernels1.data[k +  5] +
+                r3 * kernels1.data[k +  7] +
+                r4 * kernels1.data[k +  9] +
+                r5 * kernels1.data[k + 11] +
+                r6 * kernels1.data[k + 13] +
+                r7 * kernels1.data[k + 15] +
+                r8 * kernels1.data[k + 17];
+
+            v_hi[n] += (s.x + s.y) + (s.z + s.w);
+        }
+    }
+
+    v_lo = ReLU(v_lo);
+    v_hi = ReLU(v_hi);
+
+    const int dst_pitch_vec2 = params.dst.pitch_elements >> 1;
+    const int dst_base = y * 2 * dst_pitch_vec2 + x;
+
+    {
+        const vec4 out0 = v_lo * kernels2.data[0] + v_hi * kernels2.data[1];
+        const vec4 out1 = v_lo * kernels2.data[2] + v_hi * kernels2.data[3];
+
+        const vec2 dst_val = clamp(vec2(
+            (out0.x + out0.y) + (out0.z + out0.w),
+            (out1.x + out1.y) + (out1.z + out1.w)
+        ), vec2(0.0), vec2(1.0));
+
+        buffer_out2(dst.data, dst_base, dst_val);
+    }
+
+    {
+        const vec4 out2 = v_lo * kernels2.data[4] + v_hi * kernels2.data[5];
+        const vec4 out3 = v_lo * kernels2.data[6] + v_hi * kernels2.data[7];
+
+        const vec2 dst_val = clamp(vec2(
+            (out2.x + out2.y) + (out2.z + out2.w),
+            (out3.x + out3.y) + (out3.z + out3.w)
+        ), vec2(0.0), vec2(1.0));
+
+        buffer_out2(dst.data, dst_base + dst_pitch_vec2, dst_val);
+    }
+}

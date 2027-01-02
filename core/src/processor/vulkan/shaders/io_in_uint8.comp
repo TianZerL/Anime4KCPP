@@ -1,0 +1,7 @@
+#define itype uint8_t
+#define itvec2 u8vec2
+#define itvec4 u8vec4
+
+#define buffer_in1(buf, i) (float(uint((buf)[i])) / 255.0)
+#define buffer_in2(buf, i) (vec2(uvec2((buf)[i])) / 255.0)
+#define buffer_in4(buf, i) (vec4(uvec4((buf)[i])) / 255.0)

@@ -53,6 +53,7 @@ PYBIND11_MODULE(pyac, m)
         .def("process", processNumpyArray, py::arg("src"), py::arg("factor") = 2.0)
         .def("ok", &ac::core::Processor::ok)
         .def("error", &ac::core::Processor::error)
+        .def("native", &ac::core::Processor::native)
         .def("name", &ac::core::Processor::name)
         .def("__call__", [&](ac::core::Processor& self, const py::array in, const double factor) {
             auto&& out = processNumpyArray(self, in, factor);
@@ -69,11 +70,19 @@ PYBIND11_MODULE(pyac, m)
 #           ifdef AC_CORE_WITH_CUDA
                 ac::core::Processor::info<ac::core::Processor::CUDA>(),
 #           endif
+#           ifdef AC_CORE_WITH_VULKAN
+                ac::core::Processor::info<ac::core::Processor::Vulkan>(),
+#           endif
+#           ifdef AC_CORE_WITH_DIRECTX11
+                ac::core::Processor::info<ac::core::Processor::DirectX11>(),
+#           endif
             };
         })
         .def_readonly_static("CPU", &ac::core::Processor::CPU)
         .def_readonly_static("OpenCL", &ac::core::Processor::OpenCL)
-        .def_readonly_static("CUDA", &ac::core::Processor::CUDA);
+        .def_readonly_static("CUDA", &ac::core::Processor::CUDA)
+        .def_readonly_static("Vulkan", &ac::core::Processor::Vulkan)
+        .def_readonly_static("DirectX11", &ac::core::Processor::DirectX11);
 
     py::enum_<ac::core::ResizeModes>(core, "ResizeModes")
         .value("RESIZE_POINT", ac::core::RESIZE_POINT)

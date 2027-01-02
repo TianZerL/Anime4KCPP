@@ -20,6 +20,8 @@ namespace ac::core::detail
             if (typeString == "auto") return -1;
             if (typeString == "opencl") return Processor::OpenCL;
             if (typeString == "cuda") return Processor::CUDA;
+            if (typeString == "vulkan") return Processor::Vulkan;
+            if (typeString == "directx11" || typeString == "dx11") return Processor::DirectX11;
         }
         return Processor::CPU;
     }
@@ -282,6 +284,10 @@ const char* ac::core::Processor::error() noexcept
 {
     return "NO ERROR";
 }
+bool ac::core::Processor::native() const noexcept
+{
+    return true;
+}
 
 std::shared_ptr<ac::core::Processor> ac::core::Processor::create(const char* type, const int device, const char* const model)
 {
@@ -298,20 +304,36 @@ std::shared_ptr<ac::core::Processor> ac::core::Processor::create(const char* typ
         case ac::core::Processor::CUDA:
             return ac::core::Processor::create<ac::core::Processor::CUDA>(device, model);
 #   endif
+#   ifdef AC_CORE_WITH_VULKAN
+        case ac::core::Processor::Vulkan:
+            return ac::core::Processor::create<ac::core::Processor::Vulkan>(device, model);
+#   endif
+#   ifdef AC_CORE_WITH_DIRECTX11
+        case ac::core::Processor::DirectX11:
+            return ac::core::Processor::create<ac::core::Processor::DirectX11>(device, model);
+#   endif
         default: // auto
-        {
-            std::shared_ptr<ac::core::Processor> processor{};
-#   ifdef AC_CORE_WITH_CUDA
-            processor = ac::core::Processor::create<ac::core::Processor::CUDA>(-1, model);
-            if (processor->ok()) return processor;
-#   endif
-#   ifdef AC_CORE_WITH_OPENCL
-            processor = ac::core::Processor::create<ac::core::Processor::OpenCL>(-1, model);
-            if (processor->ok()) return processor;
-#   endif
-            processor = ac::core::Processor::create<ac::core::Processor::CPU>(-1, model);
-            return processor;
-        }
+            {
+                std::shared_ptr<ac::core::Processor> processor{};
+#           ifdef AC_CORE_WITH_DIRECTX11
+                processor = ac::core::Processor::create<ac::core::Processor::DirectX11>(-1, model);
+                if (processor->ok() && processor->native()) return processor;
+#           endif
+#           ifdef AC_CORE_WITH_CUDA
+                processor = ac::core::Processor::create<ac::core::Processor::CUDA>(-1, model);
+                if (processor->ok() && processor->native()) return processor;
+#           endif
+#           ifdef AC_CORE_WITH_OPENCL
+                processor = ac::core::Processor::create<ac::core::Processor::OpenCL>(-1, model);
+                if (processor->ok() && processor->native()) return processor;
+#           endif
+#           ifdef AC_CORE_WITH_VULKAN
+                processor = ac::core::Processor::create<ac::core::Processor::Vulkan>(-1, model);
+                if (processor->ok() && processor->native()) return processor;
+#           endif
+                processor = ac::core::Processor::create<ac::core::Processor::CPU>(-1, model);
+                return processor;
+            }
         }
     }, detail::findModel(model));
 }
@@ -326,6 +348,12 @@ const char* ac::core::Processor::listInfo()
 #       endif
 #       ifdef AC_CORE_WITH_CUDA
             .append(ac::core::Processor::info<ac::core::Processor::CUDA>())
+#       endif
+#       ifdef AC_CORE_WITH_VULKAN
+            .append(ac::core::Processor::info<ac::core::Processor::Vulkan>())
+#       endif
+#       ifdef AC_CORE_WITH_DIRECTX11
+            .append(ac::core::Processor::info<ac::core::Processor::DirectX11>())
 #       endif
             ;
     }();

@@ -1,0 +1,93 @@
+// #include "common.comp"
+
+layout(std430, set = 0, binding = 0) readonly buffer SrcBuffer { sfpvec4 data[]; } src;
+layout(std430, set = 0, binding = 1) writeonly buffer DstBuffer { otvec2 data[]; } dst;
+layout(std430, set = 0, binding = 2) readonly buffer KernelBuffer { vec4 data[]; } kernels;
+layout(std430, set = 0, binding = 3) readonly buffer BiasBuffer { vec4 data[]; } biases;
+
+layout(push_constant) uniform Params {
+    ImageInfo src;
+    ImageInfo dst;
+} params;
+
+void main()
+{
+    const int x = int(gl_GlobalInvocationID.x);
+    const int y = int(gl_GlobalInvocationID.y);
+    if (x >= params.src.width || y >= params.src.height) return;
+
+    const int x0 = clamp(x - 1, 0, params.src.width  - 1) * 2;
+    const int x1 = x * 2;
+    const int x2 = clamp(x + 1, 0, params.src.width  - 1) * 2;
+
+    const int src_pitch_sfpvec4 = params.src.pitch_elements >> 2;
+    const int y0 = clamp(y - 1, 0, params.src.height - 1) * src_pitch_sfpvec4;
+    const int y1 = y * src_pitch_sfpvec4;
+    const int y2 = clamp(y + 1, 0, params.src.height - 1) * src_pitch_sfpvec4;
+
+    vec4 out_val = biases.data[0];
+
+    {
+        const vec4 r0 = buffer_ld4(src.data, y0 + x0);
+        const vec4 r1 = buffer_ld4(src.data, y0 + x1);
+        const vec4 r2 = buffer_ld4(src.data, y0 + x2);
+        const vec4 r3 = buffer_ld4(src.data, y1 + x0);
+        const vec4 r4 = buffer_ld4(src.data, y1 + x1);
+        const vec4 r5 = buffer_ld4(src.data, y1 + x2);
+        const vec4 r6 = buffer_ld4(src.data, y2 + x0);
+        const vec4 r7 = buffer_ld4(src.data, y2 + x1);
+        const vec4 r8 = buffer_ld4(src.data, y2 + x2);
+
+        for (int n = 0; n < 4; n++)
+        {
+            const int k = n * 9 * 2;
+            const vec4 s =
+                r0 * kernels.data[k +  0] +
+                r1 * kernels.data[k +  2] +
+                r2 * kernels.data[k +  4] +
+                r3 * kernels.data[k +  6] +
+                r4 * kernels.data[k +  8] +
+                r5 * kernels.data[k + 10] +
+                r6 * kernels.data[k + 12] +
+                r7 * kernels.data[k + 14] +
+                r8 * kernels.data[k + 16];
+
+            out_val[n] += (s.x + s.y) + (s.z + s.w);
+        }
+    }
+
+    {
+        const vec4 r0 = buffer_ld4(src.data, y0 + x0 + 1);
+        const vec4 r1 = buffer_ld4(src.data, y0 + x1 + 1);
+        const vec4 r2 = buffer_ld4(src.data, y0 + x2 + 1);
+        const vec4 r3 = buffer_ld4(src.data, y1 + x0 + 1);
+        const vec4 r4 = buffer_ld4(src.data, y1 + x1 + 1);
+        const vec4 r5 = buffer_ld4(src.data, y1 + x2 + 1);
+        const vec4 r6 = buffer_ld4(src.data, y2 + x0 + 1);
+        const vec4 r7 = buffer_ld4(src.data, y2 + x1 + 1);
+        const vec4 r8 = buffer_ld4(src.data, y2 + x2 + 1);
+
+        for (int n = 0; n < 4; n++)
+        {
+            const int k = n * 9 * 2;
+            const vec4 s =
+                r0 * kernels.data[k +  1] +
+                r1 * kernels.data[k +  3] +
+                r2 * kernels.data[k +  5] +
+                r3 * kernels.data[k +  7] +
+                r4 * kernels.data[k +  9] +
+                r5 * kernels.data[k + 11] +
+                r6 * kernels.data[k + 13] +
+                r7 * kernels.data[k + 15] +
+                r8 * kernels.data[k + 17];
+
+            out_val[n] += (s.x + s.y) + (s.z + s.w);
+        }
+    }
+
+    const int dst_pitch_vec2 = params.dst.pitch_elements >> 1;
+    const int dst_base = y * 2 * dst_pitch_vec2 + x;
+    out_val = clamp(Identity(out_val), 0.0, 1.0);
+    buffer_out2(dst.data, dst_base + 0 * dst_pitch_vec2, out_val.xy);
+    buffer_out2(dst.data, dst_base + 1 * dst_pitch_vec2, out_val.zw);
+}

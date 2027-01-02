@@ -1,0 +1,7 @@
+#define otype uint8_t
+#define otvec2 u8vec2
+#define otvec4 u8vec4
+
+#define buffer_out1(buf, i, v) ((buf)[i] = uint8_t(uint((v) * 255.0 + 0.5)))
+#define buffer_out2(buf, i, v) ((buf)[i] = u8vec2(uvec2((v) * 255.0 + 0.5)))
+#define buffer_out4(buf, i, v) ((buf)[i] = u8vec4(uvec4((v) * 255.0 + 0.5)))

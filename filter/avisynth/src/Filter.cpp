@@ -100,6 +100,12 @@ EXPORT_API const char* STDCALL AvisynthPluginInit3(IScriptEnvironment* env, cons
 #           ifdef AC_CORE_WITH_CUDA
                 ac::core::Processor::info<ac::core::Processor::CUDA>(),
 #           endif
+#           ifdef AC_CORE_WITH_VULKAN
+                ac::core::Processor::info<ac::core::Processor::Vulkan>(),
+#           endif
+#           ifdef AC_CORE_WITH_DIRECTX11
+                ac::core::Processor::info<ac::core::Processor::DirectX11>(),
+#           endif
             };
             return AVSValue{ info, sizeof(info) / sizeof(AVSValue) };
         }, nullptr);
